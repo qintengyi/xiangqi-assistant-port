@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 象棋助手图标：红底棋盘 + 圆形棋子 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 背景圆形 -->
+    <path
+        android:fillColor="#B23A32"
+        android:pathData="M54,54m-54,0a54,54 0,1 1,108 0a54,54 0,1 1,-108 0" />
+
+    <!-- 内圈 -->
+    <path
+        android:strokeColor="#F5E6C8"
+        android:strokeWidth="3"
+        android:pathData="M54,54m-38,0a38,38 0,1 1,76 0a38,38 0,1 1,-76 0" />
+
+    <!-- 中心“帥”简化笔画 -->
+    <path
+        android:fillColor="#F5E6C8"
+        android:pathData="M46,36h16v4h-16zM52,40h4v30h-4zM42,48h24v4h-24zM42,60h24v4h-24zM40,72h28v4h-28z" />
+</vector>

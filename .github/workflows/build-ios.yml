@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 env:
-  ORT_VERSION: "1.17.1"
+  ORT_VERSION: "1.20.0"
 
 jobs:
   build:
@@ -41,7 +41,7 @@ jobs:
           use_frameworks!
 
           target 'XiangqiAssistant' do
-            pod 'onnxruntime-objc', '~> 1.17.1'
+            pod 'onnxruntime-objc', '~> 1.20.0'
           end
           EOF
           cat Podfile
