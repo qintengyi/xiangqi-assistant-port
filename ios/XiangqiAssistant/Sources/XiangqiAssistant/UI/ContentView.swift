@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var vm = ViewModel()
     @State private var showSettings = false
+    @State private var showPhotoPicker = false
 
     var body: some View {
         NavigationView {
@@ -13,6 +14,12 @@ struct ContentView: View {
                     HStack {
                         Text("象棋助手").font(.title2.bold())
                         Text("iOS 版").font(.caption).foregroundColor(.secondary)
+                        Spacer()
+                        if vm.broadcastLive {
+                            Label("录屏中", systemImage: "record.circle.fill")
+                                .font(.caption)
+                                .foregroundColor(.red)
+                        }
                     }
                     .padding(.horizontal)
 
@@ -22,11 +29,12 @@ struct ContentView: View {
                         if let img = vm.previewImage {
                             Image(uiImage: img).resizable().scaledToFit()
                         } else {
-                            VStack {
+                            VStack(spacing: 8) {
                                 Image(systemName: "rectangle.dashed")
                                     .font(.largeTitle)
-                                Text("开始屏幕录制后识别")
+                                Text("开始系统录屏或从相册导入")
                                     .foregroundColor(.secondary)
+                                    .font(.caption)
                             }
                         }
                     }
@@ -49,14 +57,26 @@ struct ContentView: View {
                     VStack(spacing: 12) {
                         // 屏幕识别
                         card("屏幕识别") {
-                            Button("开始屏幕录制") { vm.requestBroadcast() }
-                                .buttonStyle(.borderedProminent)
+                            if vm.broadcastLive {
+                                Button("停止系统录屏", role: .destructive) { vm.stopBroadcast() }
+                                    .buttonStyle(.bordered)
+                            } else {
+                                Button("开始系统录屏") { vm.requestBroadcast() }
+                                    .buttonStyle(.borderedProminent)
+                            }
                             Button("识别一次") { vm.captureOnce() }
+                                .buttonStyle(.bordered)
+                            Button("从相册导入棋局") { showPhotoPicker = true }
                                 .buttonStyle(.bordered)
                             Toggle("连续监控", isOn: $vm.monitoring)
                                 .onChange(of: vm.monitoring) { on in
                                     if on { vm.startMonitorLoop() } else { vm.stopMonitorLoop() }
                                 }
+                            if !vm.appGroupAvailable {
+                                Text("App Group 不可用：录屏无法跨 App 取帧，请用「从相册导入」")
+                                    .font(.caption2)
+                                    .foregroundColor(.orange)
+                            }
                         }
 
                         // 引擎分析
@@ -72,13 +92,13 @@ struct ContentView: View {
 
                         // 提示
                         card("使用提示") {
-                            Text("1. 点击「开始屏幕录制」选择系统录屏")
+                            Text("A. 系统录屏（推荐）：点「开始系统录屏」→ 选择「象棋助手录屏」扩展 → 切到象棋游戏 → 回本 App 看推荐")
                                 .font(.caption)
-                            Text("2. 切到象棋游戏 App，回到本 App 识别")
+                            Text("B. 相册导入：在象棋游戏截图 → 回本 App 点「从相册导入棋局」")
                                 .font(.caption)
-                            Text("3. iOS 版只接云引擎，无需本地 Pikafish")
+                            Text("C. iOS 版只接云引擎，无需本地 Pikafish")
                                 .font(.caption)
-                            Text("4. 云端: 47.106.203.46:8018 (公网)")
+                            Text("D. 云端: 47.106.203.46:8018 (公网)")
                                 .font(.caption).foregroundColor(.secondary)
                         }
 
@@ -104,6 +124,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(vm: vm)
+        }
+        .sheet(isPresented: $showPhotoPicker) {
+            PhotoPickerSheet { image in vm.importImage(image) }
         }
     }
 

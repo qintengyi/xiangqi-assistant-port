@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UIKit
+import PhotosUI
 
 /// 主视图模型
 final class ViewModel: ObservableObject {
@@ -14,8 +15,10 @@ final class ViewModel: ObservableObject {
     @Published var log: String = ""
     @Published var monitoring: Bool = false
     @Published var confidence: Double = 0
+    @Published var broadcastLive: Bool = false
+    @Published var appGroupAvailable: Bool = false
 
-    private let capture = ScreenCaptureManager()
+    let capture = ScreenCaptureManager()
     private let cloud = CloudEngineClient()
     private var recognizer: BoardRecognizer?
     private var monitorTask: Task<Void, Never>?
@@ -27,6 +30,18 @@ final class ViewModel: ObservableObject {
 
     init() {
         loadModels()
+        capture.onStateChange = { [weak self] running in
+            DispatchQueue.main.async {
+                self?.broadcastLive = running
+                if running {
+                    self?.appendLog("系统录屏已启动")
+                }
+            }
+        }
+        appGroupAvailable = BroadcastBridge.isAvailable()
+        if !appGroupAvailable {
+            appendLog("App Group 不可用：跨 App 录屏取帧将降级，可改用相册导入截图")
+        }
     }
 
     private func loadModels() {
@@ -42,7 +57,10 @@ final class ViewModel: ObservableObject {
     func requestBroadcast() {
         guard let vc = rootVC else { return }
         capture.requestStartBroadcast(from: vc)
-        appendLog("请求屏幕录制")
+    }
+
+    func stopBroadcast() {
+        capture.stopBroadcast()
     }
 
     func captureOnce() {
@@ -54,7 +72,7 @@ final class ViewModel: ObservableObject {
         monitorTask = Task {
             while !Task.isCancelled && monitoring {
                 await captureAndRecognize()
-                try? await Task.sleep(nanoseconds: 500_000_000)
+                try? await Task.sleep(nanoseconds: 600_000_000)
             }
         }
     }
@@ -65,24 +83,24 @@ final class ViewModel: ObservableObject {
 
     @MainActor
     private func captureAndRecognize() async {
-        // iOS 无法直接截全屏（安全限制），这里截当前 App 窗口。
-        // 实际使用时，用户通过系统屏幕录制将棋局投到本 App 或用画中画。
-        guard let cgImage = ScreenCaptureManager.captureCurrentScreen() else {
-            appendLog("截图失败")
-            return
-        }
         guard let rec = recognizer else { appendLog("识别器未初始化"); return }
 
+        let frame = capture.currentFrame()
+        guard let image = frame, let cgImage = image.cgImage else {
+            appendLog("无可用画面")
+            return
+        }
+
         let result = rec.recognize(image: cgImage)
+        previewImage = image
+
         if let result = result {
-            previewImage = UIImage(cgImage: cgImage)
             status = result.isValid ? "识别成功" : "识别结果无效"
             confidence = result.confidence
             if result.isValid {
-                appendLog("识别: \(result.boardState.pieceCount) 子")
+                appendLog("识别: \(result.boardState.pieceCount) 子 \(broadcastLive ? "(录屏帧)" : "(本App/相册)")")
             }
         } else {
-            previewImage = UIImage(cgImage: cgImage)
             status = "未检测到棋盘"
         }
     }
@@ -90,13 +108,14 @@ final class ViewModel: ObservableObject {
     @MainActor
     func analyze() {
         Task {
-            await captureAndRecognize()
-            // 用最近识别（简化：重新识别一次取状态）
-            guard let cgImage = ScreenCaptureManager.captureCurrentScreen(),
-                  let rec = recognizer,
+            guard let rec = recognizer,
+                  let frame = capture.currentFrame(),
+                  let cgImage = frame.cgImage,
                   let result = rec.recognize(image: cgImage),
                   result.isValid else {
-                appendLog("棋盘无效"); return
+                await captureAndRecognize()
+                appendLog("棋盘无效，无法分析")
+                return
             }
             let fen = result.boardState.toFEN()
             appendLog("分析中... FEN: \(fen)")
@@ -108,17 +127,84 @@ final class ViewModel: ObservableObject {
                 depth = "\(move.depth ?? 0)"
                 pv = move.pv?.joined(separator: " ") ?? ""
                 status = "来源: \(move.source ?? "cloud")"
-                appendLog("分析完成: \(move.uci)")
+                appendLog("分析完成: \(move.uci) (\(bestMoveCn))")
             } catch {
                 appendLog("分析失败: \(error.localizedDescription)")
             }
         }
     }
 
-    @MainActor
-    func appendLog(_ msg: String) {
+    /// 从相册导入棋局截图识别（App Group 不可用时的可靠降级路径）
+    func importImage(_ uiImage: UIImage) {
+        Task { @MainActor in
+            guard let cgImage = uiImage.cgImage else { return }
+            guard let rec = recognizer else { appendLog("识别器未初始化"); return }
+            previewImage = uiImage
+            let result = rec.recognize(image: cgImage)
+            if let result = result, result.isValid {
+                status = "导入识别成功"
+                confidence = result.confidence
+                appendLog("导入识别: \(result.boardState.pieceCount) 子")
+                let fen = result.boardState.toFEN()
+                appendLog("分析中... FEN: \(fen)")
+                do {
+                    let move = try await cloud.bestMove(fen: fen, movetime: 1000)
+                    bestMoveUci = move.uci
+                    bestMoveCn = ChineseNotation.convert(uci: move.uci, state: result.boardState)
+                    score = move.scoreMate.map { "杀\($0)" } ?? "\(move.scoreCp ?? 0)cp"
+                    depth = "\(move.depth ?? 0)"
+                    pv = move.pv?.joined(separator: " ") ?? ""
+                    status = "来源: \(move.source ?? "cloud")"
+                    appendLog("分析完成: \(move.uci) (\(bestMoveCn))")
+                } catch {
+                    appendLog("分析失败: \(error.localizedDescription)")
+                }
+            } else {
+                status = result == nil ? "未检测到棋盘" : "识别结果无效"
+            }
+        }
+    }
+
+    /// 追加日志（非隔离：内部派发到主线程，可从任意上下文调用）
+    nonisolated func appendLog(_ msg: String) {
         let ts = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
-        log += "[\(ts)] \(msg)\n"
+        let line = "[\(ts)] \(msg)\n"
+        DispatchQueue.main.async { [weak self] in
+            self?.log += line
+        }
+    }
+}
+
+/// 相册导入视图（PHPicker）
+struct PhotoPickerSheet: UIViewControllerRepresentable {
+    var onPick: (UIImage) -> Void
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var config = PHPickerConfiguration()
+        config.filter = .images
+        config.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: config)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let onPick: (UIImage) -> Void
+        init(onPick: @escaping (UIImage) -> Void) { self.onPick = onPick }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            picker.dismiss(animated: true)
+            guard let item = results.first else { return }
+            item.itemProvider.loadObject(ofClass: UIImage.self) { obj, _ in
+                if let image = obj as? UIImage {
+                    DispatchQueue.main.async { self.onPick(image) }
+                }
+            }
+        }
     }
 }
 
@@ -131,15 +217,27 @@ struct SettingsView: View {
         NavigationView {
             Form {
                 Section("云引擎") {
-                    Text("端点 1: http://47.106.203.46:8018")
-                    Text("端点 2: http://192.168.1.9:8017")
+                    Text("端点 1: http://47.106.203.46:8018 (公网)")
+                    Text("端点 2: http://192.168.1.9:8017 (内网)")
                     Text("公网端点始终可用（chessdb 兜底）")
                         .font(.caption).foregroundColor(.secondary)
                 }
+                Section("屏幕识别方式") {
+                    Text("主路径：系统录屏 + Broadcast 扩展")
+                        .font(.subheadline)
+                    Text("降级路径：相册导入棋局截图")
+                        .font(.subheadline)
+                    HStack {
+                        Text("App Group")
+                        Spacer()
+                        Text(vm.appGroupAvailable ? "可用 ✓" : "不可用 ✗")
+                            .foregroundColor(vm.appGroupAvailable ? .green : .orange)
+                    }
+                }
                 Section("说明") {
                     Text("iOS 版只接云引擎，不跑本地 Pikafish")
-                    Text("屏幕识别用系统屏幕录制（ReplayKit）")
                     Text("本 IPA 未签名，需自签或用全能签等工具安装")
+                    Text("App Group 需要签名时携带 entitlement")
                 }
             }
             .navigationTitle("设置")

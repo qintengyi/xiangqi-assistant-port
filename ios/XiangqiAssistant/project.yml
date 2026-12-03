@@ -27,6 +27,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources/XiangqiAssistant
+      - path: Sources/Shared/BroadcastWriter.swift
       - path: Resources/Models
         buildPhase: resources
       - path: Resources/OpeningBook
@@ -34,8 +35,11 @@ targets:
     dependencies:
       - sdk: ReplayKit.framework
       - sdk: CoreImage.framework
+      - sdk: PhotosUI.framework
       - package: OnnxRuntimeLocal
         product: onnxruntime
+      # 嵌入 Broadcast Upload Extension（PlugIns/BroadcastExtension.appex）
+      - target: BroadcastExtension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xiangqi.assistant
@@ -43,9 +47,38 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: 象棋助手
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "用于从相册导入棋局截图进行识别"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGNING_ALLOWED: NO
         PROVISIONING_PROFILE_SPECIFIER: ""
         DEVELOPMENT_TEAM: ""
+        # App Group（未签名构建时不强制生效；用户自签时若证书支持则启用跨 App 取帧）
+        CODE_SIGN_ENTITLEMENTS: XiangqiAssistant.entitlements
+
+  # Broadcast Upload Extension：系统录屏时在独立进程接收全屏帧，
+  # 写 JPEG 到 App Group 供主 App 识别。这是 iOS 跨 App 取帧的唯一合法路径。
+  BroadcastExtension:
+    type: app-extension
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiangqi.assistant.broadcast
+        PRODUCT_NAME: BroadcastExtension
+        INFOPLIST_FILE: Sources/BroadcastExtension/Info.plist
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_ENTITLEMENTS: BroadcastExtension.entitlements
+        SKIP_INSTALL: YES
+    sources:
+      - path: Sources/BroadcastExtension
+        excludes:
+          - "Info.plist"
+      - path: Sources/Shared/BroadcastWriter.swift
+    dependencies:
+      - sdk: ReplayKit.framework
+      - sdk: CoreImage.framework

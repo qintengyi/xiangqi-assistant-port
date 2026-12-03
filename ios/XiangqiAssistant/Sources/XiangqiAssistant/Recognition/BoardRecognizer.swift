@@ -82,7 +82,7 @@ final class BoardRecognizer {
             let data = NSMutableData(bytes: values, length: values.count * MemoryLayout<Float>.size)
             let input = try ORTValue(tensorData: data,
                                      elementType: ORTTensorElementDataType.float,
-                                     shape: [1, 3, height, width] as NSNumber)
+                                     shape: [1, 3, height, width] as [NSNumber])
             let outputs = try poseSession.run(withInputs: ["input": input],
                                                outputNames: ["simcc_x", "simcc_y"],
                                                runOptions: nil)
@@ -138,7 +138,7 @@ final class BoardRecognizer {
             let data = NSMutableData(bytes: values, length: values.count * MemoryLayout<Float>.size)
             let input = try ORTValue(tensorData: data,
                                      elementType: ORTTensorElementDataType.float,
-                                     shape: [1, 3, height, width] as NSNumber)
+                                     shape: [1, 3, height, width] as [NSNumber])
             let outputs = try layoutSession.run(withInputs: ["input": input],
                                                 outputNames: ["output"],
                                                 runOptions: nil)
