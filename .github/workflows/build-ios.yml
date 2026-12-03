@@ -8,67 +8,86 @@ on:
       - '.github/workflows/build-ios.yml'
   workflow_dispatch:
 
+env:
+  ORT_VERSION: "1.17.1"
+
 jobs:
   build:
-    # macos-14 已 deprecated；使用 macos-15（当前 GitHub Actions 支持）
     runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Show Xcode / CocoaPods versions
         run: |
-          # 列出可用 Xcode，选择最新的
-          ls /Applications/ | grep -i xcode || true
-          sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode_15.3.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode_15.2.app/Contents/Developer || true
-          xcodebuild -version || true
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          pod --version
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Prepare ONNX Runtime xcframework
-        run: |
-          cd ios/XiangqiAssistant
-          # 下载 onnxruntime iOS 包（含 xcframework）
-          curl -sL -o ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v1.17.3/onnxruntime-ios-1.17.3.zip"
-          unzip -q ort.zip -d ort
-          echo "=== ort 目录内容 ==="
-          ls -la ort/
-          # 查找 onnxruntime.xcframework
-          find ort -name "*.xcframework" -maxdepth 3 || true
-          find ort -name "onnxruntime.framework" -maxdepth 4 || true
-
       - name: Generate Xcode project
+        working-directory: ios/XiangqiAssistant
         run: |
-          cd ios/XiangqiAssistant
           xcodegen generate
+          ls -la XiangqiAssistant.xcodeproj
 
-      - name: Build unsigned IPA
+      - name: Create Podfile
+        working-directory: ios/XiangqiAssistant
         run: |
-          cd ios/XiangqiAssistant
-          # 未签名构建：archive 不签名
-          # 使用 xcframework 的 FRAMEWORK_SEARCH_PATHS 指向 ort 目录
-          ORT_DIR=$(find ort -name "*.xcframework" -maxdepth 3 | head -1 | xargs dirname 2>/dev/null || echo "ort")
-          echo "ORT_DIR=$ORT_DIR"
+          cat > Podfile <<'EOF'
+          platform :ios, '16.0'
+          use_frameworks!
+
+          target 'XiangqiAssistant' do
+            pod 'onnxruntime-objc', '~> 1.17.1'
+          end
+          EOF
+          cat Podfile
+
+      - name: Pod install
+        working-directory: ios/XiangqiAssistant
+        run: |
+          pod repo update || true
+          pod install --repo-update
+          ls -la Pods/ 2>/dev/null | head -10
+          ls -la XiangqiAssistant.xcworkspace 2>/dev/null
+
+      - name: Build unsigned archive (xcworkspace)
+        working-directory: ios/XiangqiAssistant
+        run: |
+          set -o pipefail
           xcodebuild \
-            -project XiangqiAssistant.xcodeproj \
+            -workspace XiangqiAssistant.xcworkspace \
             -scheme XiangqiAssistant \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -archivePath build/XiangqiAssistant.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
-            FRAMEWORK_SEARCH_PATHS="$(pwd)/$ORT_DIR" \
             archive 2>&1 | tee build.log
 
-          # 从 archive 的 Products 目录生成未签名 IPA
+      - name: Package unsigned IPA
+        working-directory: ios/XiangqiAssistant
+        run: |
+          set -e
+          APP="build/XiangqiAssistant.xcarchive/Products/Applications/XiangqiAssistant.app"
+          if [ ! -d "$APP" ]; then
+            APP=$(find build/XiangqiAssistant.xcarchive/Products -maxdepth 3 -name "*.app" | head -1)
+          fi
+          echo "APP=$APP"
+          ls -la "$APP" || { echo "App bundle missing"; exit 1; }
+          rm -rf build/Payload
           mkdir -p build/Payload
-          cp -r build/XiangqiAssistant.xcarchive/Products/Applications/XiangqiAssistant.app build/Payload/
+          cp -R "$APP" build/Payload/
           cd build
-          zip -r XiangqiAssistant-unsigned.ipa Payload
+          rm -f XiangqiAssistant-unsigned.ipa
+          zip -qry XiangqiAssistant-unsigned.ipa Payload
           ls -la XiangqiAssistant-unsigned.ipa
 
       - name: Upload IPA artifact
@@ -76,11 +95,13 @@ jobs:
         with:
           name: XiangqiAssistant-unsigned-ipa
           path: ios/XiangqiAssistant/build/XiangqiAssistant-unsigned.ipa
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload build log on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
-          path: ios/XiangqiAssistant/build.log
+          name: ios-build-logs
+          path: |
+            ios/XiangqiAssistant/build.log

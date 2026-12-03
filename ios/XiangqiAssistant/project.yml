@@ -11,14 +11,8 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_BITCODE: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
     SWIFT_TREAT_WARNINGS_AS_ERRORS: NO
-    # ONNX Runtime xcframework 搜索路径（构建时 workflow 下载并解压到 ort/）
-    FRAMEWORK_SEARCH_PATHS:
-      - "$(inherited)"
-      - "$(SRCROOT)/ort"
-      - "$(SRCROOT)/ort/onnxruntime.xcframework"
-      - "$(SRCROOT)/ort/onnxruntime.xcframework/ios-arm64"
-      - "$(SRCROOT)/ort/onnxruntime.xcframework/ios-arm64_x86_64-simulator"
 
 targets:
   XiangqiAssistant:
@@ -32,9 +26,7 @@ targets:
     dependencies:
       - sdk: ReplayKit.framework
       - sdk: CoreImage.framework
-      # ONNX Runtime 作为嵌入的 framework（构建前由 workflow 下载解压）
-      - framework: ort/onnxruntime.xcframework
-        embed: true
+      # onnxruntime-objc 由 CocoaPods 提供（Podfile）
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xiangqi.assistant

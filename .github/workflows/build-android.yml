@@ -8,6 +8,9 @@ on:
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
 
+env:
+  GRADLE_VERSION: "8.9"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,32 +26,22 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          # runner 自带 Android SDK 与 cmdline-tools，直接用 sdkmanager 装所需版本
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           echo "Android SDK root: $ANDROID_HOME"
-          ls "$ANDROID_HOME" || true
           SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)
           echo "sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools" 2>&1 | tail -20
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools" 2>&1 | tail -10
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
 
-      - name: Generate Gradle wrapper
-        working-directory: android
+      - name: Install Gradle ${{ env.GRADLE_VERSION }}
         run: |
-          # runner 预装 gradle；用它生成 wrapper 保证版本一致
-          which gradle && gradle --version || true
-          if ! command -v gradle >/dev/null 2>&1; then
-            # 没有预装则下载 gradle 8.9
-            curl -sL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
-            unzip -q /tmp/gradle.zip -d /opt
-            export PATH="/opt/gradle-8.9/bin:$PATH"
-          fi
-          gradle wrapper --gradle-version 8.9 --distribution-type bin
-          chmod +x gradlew
-          cat gradle/wrapper/gradle-wrapper.properties
+          curl -sL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-${GRADLE_VERSION}/bin" >> $GITHUB_PATH
+          /opt/gradle-${GRADLE_VERSION}/bin/gradle --version
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -56,40 +49,42 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
-
-      - name: Build debug APK
-        working-directory: android
-        run: |
-          set -e
-          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
-          ls -la app/build/outputs/apk/debug/
+          key: gradle-${{ runner.os }}-${{ env.GRADLE_VERSION }}-${{ hashFiles('android/**/*.gradle*') }}
+          restore-keys: gradle-${{ runner.os }}-${{ env.GRADLE_VERSION }}-
 
       - name: Build release APK (unsigned)
         working-directory: android
         run: |
           set -e
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build-release.log
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build-release.log
           ls -la app/build/outputs/apk/release/
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          set -e
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          ls -la app/build/outputs/apk/debug/
 
       - name: Run unit tests
         working-directory: android
         run: |
-          ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee test.log
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: XiangqiAssistant-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
-          retention-days: 30
+          gradle testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee test.log
 
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
           name: XiangqiAssistant-release-apk
           path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: XiangqiAssistant-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload build log on failure
