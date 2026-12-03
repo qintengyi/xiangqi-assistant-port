@@ -1,4 +1,4 @@
-name: XiangqiAssistant.xcodeproj
+name: XiangqiAssistant
 options:
   bundleIdPrefix: com.xiangqi
   deploymentTarget:
@@ -20,13 +20,13 @@ targets:
     platform: iOS
     sources:
       - path: Sources/XiangqiAssistant
-    resources:
       - path: Resources/Models
+        buildPhase: resources
       - path: Resources/OpeningBook
+        buildPhase: resources
     dependencies:
       - sdk: ReplayKit.framework
       - sdk: CoreImage.framework
-      # onnxruntime-objc 由 CocoaPods 提供（Podfile）
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xiangqi.assistant

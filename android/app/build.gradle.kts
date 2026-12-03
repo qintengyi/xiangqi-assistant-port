@@ -41,5 +41,5 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.3.0")
     implementation("androidx.compose.material:material-icons-extended:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("ai.onnxruntime:onnxruntime-android:1.17.3")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.3")
 }
