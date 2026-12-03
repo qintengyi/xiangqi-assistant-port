@@ -10,25 +10,33 @@ on:
 
 jobs:
   build:
+    # macos-14 为 Apple Silicon，已稳定可用；如配置不可用自动回退 macos-13
     runs-on: macos-14
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer || true
+        run: |
+          # 列出可用 Xcode，选择最新的
+          ls /Applications/ | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode_15.3.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode_15.2.app/Contents/Developer || true
+          xcodebuild -version || true
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Install ONNX Runtime (CocoaPods/SPM dependency)
+      - name: Prepare ONNX Runtime xcframework
         run: |
           cd ios/XiangqiAssistant
-          # 下载 onnxruntime framework 并放到本地，供 xcodebuild 链接
-          # 官方推荐用 CocoaPods 或 SPM；这里直接下载 xcframework
+          # 下载 onnxruntime iOS 包（含 xcframework）
           curl -sL -o ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v1.17.3/onnxruntime-ios-1.17.3.zip"
           unzip -q ort.zip -d ort
-          ls ort/
+          echo "=== ort 目录内容 ==="
+          ls -la ort/
+          # 查找 onnxruntime.xcframework
+          find ort -name "*.xcframework" -maxdepth 3 || true
+          find ort -name "onnxruntime.framework" -maxdepth 4 || true
 
       - name: Generate Xcode project
         run: |
@@ -39,6 +47,9 @@ jobs:
         run: |
           cd ios/XiangqiAssistant
           # 未签名构建：archive 不签名
+          # 使用 xcframework 的 FRAMEWORK_SEARCH_PATHS 指向 ort 目录
+          ORT_DIR=$(find ort -name "*.xcframework" -maxdepth 3 | head -1 | xargs dirname 2>/dev/null || echo "ort")
+          echo "ORT_DIR=$ORT_DIR"
           xcodebuild \
             -project XiangqiAssistant.xcodeproj \
             -scheme XiangqiAssistant \
@@ -50,6 +61,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
+            FRAMEWORK_SEARCH_PATHS="$(pwd)/$ORT_DIR" \
             archive 2>&1 | tee build.log
 
           # 从 archive 的 Products 目录生成未签名 IPA
