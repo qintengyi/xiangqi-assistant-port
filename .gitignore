@@ -1,4 +1,5 @@
 # 构建产物
+dist/
 windows/XiangqiAssistant/dist/
 windows/XiangqiAssistant/bin/
 windows/XiangqiAssistant/obj/

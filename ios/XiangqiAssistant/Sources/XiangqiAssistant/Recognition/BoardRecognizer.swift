@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 import CoreImage
-import onnxruntime
+import OnnxRuntimeBindings
 
 /// pose.onnx + layout_recognition.onnx 棋盘识别器（iOS 版）。
 /// 从上游 TheOnePoseRecognizer.swift / TheOneLayoutRecognizer.swift 移植，
