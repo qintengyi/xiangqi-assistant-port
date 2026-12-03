@@ -279,6 +279,19 @@ class MainActivity : ComponentActivity() {
                 )
                 if (result.isValid) {
                     appendLog("识别: ${result.boardState.pieceCount}子, 置信度${"%.2f".format(result.confidence)}")
+                    // 把归一化棋盘区域转成屏幕像素坐标，写入无障碍服务供自动下棋使用
+                    val a11y = AutoPlayAccessibilityService.get()
+                    if (a11y != null) {
+                        val screenW = bmp.width
+                        val screenH = bmp.height
+                        val rect = android.graphics.Rect(
+                            (result.boardRect.left * screenW).toInt(),
+                            (result.boardRect.top * screenH).toInt(),
+                            (result.boardRect.right * screenW).toInt(),
+                            (result.boardRect.bottom * screenH).toInt()
+                        )
+                        a11y.boardScreenRect = rect
+                    }
                     // 自动下棋
                     if (uiState.value.autoPlay) {
                         val move = cloudEngine.bestMove(result.boardState.toFen(), 1000)
@@ -288,8 +301,8 @@ class MainActivity : ComponentActivity() {
                             score = if (move.scoreMate != null) "杀${move.scoreMate}" else "${move.scoreCp}cp",
                             depth = "${move.depth}"
                         )
-                        val a11y = AutoPlayAccessibilityService.get()
-                        a11y?.executeMove(UciMove.parse(move.uci) ?: return@withContext result)
+                        val a11y2 = AutoPlayAccessibilityService.get()
+                        a11y2?.executeMove(UciMove.parse(move.uci) ?: return@withContext result)
                     }
                 }
                 result
