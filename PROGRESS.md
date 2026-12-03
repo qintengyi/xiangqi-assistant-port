@@ -4,6 +4,42 @@
 
 ---
 
+## 2026-12-04 (第5轮 - Android 通过 + iOS 扩展补全)
+
+### 状态：Android 交付完成；iOS 跨 App 取帧补全（待 CI 验证）
+
+**Android（已交付）**
+- [x] GitHub Actions `Build Android APK` run 47183346040 全绿：release + debug APK + 单元测试 9 项通过
+- [x] 关键修复链：Integer.sign→compareTo、ONNX Runtime group id 改 `com.microsoft.onnxruntime`、矢量 launcher icon、`env.createSession` + 安全 tensor 提取重写 BoardRecognizer
+- [x] 下载产物到 `dist/android/`：
+  - `XiangqiAssistant-release-apk/app-release.apk`（115MB，已用 debug keystore 对齐+签名，可直接安装）
+  - `XiangqiAssistant-debug-apk/app-debug.apk`（120MB，debug 自动签名）
+- [x] aapt2 验证：包名 com.xiangqi.assistant，minSdk 24，targetSdk 34，权限齐全，含 4 ABI libonnxruntime.so + pose.onnx + layout_recognition.onnx
+
+**iOS（本轮补全跨 App 取帧，待 CI）**
+- [x] 修复 SPM 模块名：`import onnxruntime` → `import OnnxRuntimeBindings`（target 名即模块名，与 product 名 onnxruntime 不同）
+- [x] 修复 `ORTValue shape` 类型：`as NSNumber` → `as [NSNumber]`（签名是 `NSArray<NSNumber*>*`）
+- [x] 修复 ReplayKit API：`RPBroadcastController.start/finish` → `startBroadcast/finishBroadcast(completionHandler:)`
+- [x] 修复 MainActor 隔离：`appendLog` 改 `nonisolated` + `DispatchQueue.main.async`
+- [x] **新增 Broadcast Upload Extension**（`Sources/BroadcastExtension/SampleHandler.swift`）：
+  - 系统录屏时独立进程接收全屏 CMSampleBuffer
+  - 节流 400ms/帧 → 缩放最长边 1280 → JPEG(0.7) 写 App Group 共享容器
+  - 这是 iOS 跨 App 取帧的唯一合法路径
+- [x] 新增共享 `BroadcastWriter.swift`（Foundation only，同时编译进 extension 与主 App）
+- [x] 主 App `ScreenCaptureManager` 接入帧桥：优先读扩展帧，降级本 App 截图
+- [x] 新增相册导入降级路径（PHPicker）：App Group 不可用时仍可识别棋局截图
+- [x] ContentView 加入录屏状态指示、相册入口、App Group 可用性提示
+- [x] project.yml 新增 BroadcastExtension target（app-extension，嵌入 PlugIns）+ App Group entitlements
+
+**仍待验证**
+- [ ] iOS run 47196591395 构建结果（Broadcast Extension + 主 App 联合 archive）
+- [ ] 若通过：下载 IPA 到 dist/ios/
+- [ ] 若失败：按日志修复（重点关注 extension 嵌入、entitlements 与未签名 archive 兼容性）
+
+**下一步**：等 iOS CI；通过后下载 IPA + 写最终交付 README。
+
+---
+
 ## 2026-12-04 (第1轮)
 
 ### 状态：调研完成，Windows 版开工

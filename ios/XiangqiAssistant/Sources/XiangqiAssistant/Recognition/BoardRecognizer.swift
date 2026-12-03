@@ -113,13 +113,13 @@ final class BoardRecognizer {
             let maxY = points.map(\.y).max()! / 256 * imageHeight
             let padX = (maxX - minX) * 0.06
             let padY = (maxY - minY) * 0.06
-            let x = max(0, minX - padX)
-            let y = max(0, minY - padY)
-            let w = min(imageWidth, maxX + padX) - x
-            let h = min(imageHeight, maxY + padY) - y
+            let rectX = max(0, minX - padX)
+            let rectY = max(0, minY - padY)
+            let w = min(imageWidth, maxX + padX) - rectX
+            let h = min(imageHeight, maxY + padY) - rectY
             let aspect = w / max(h, 0.001)
             guard aspect > 0.65, aspect < 1.15 else { return nil }
-            return CGRect(x: x / imageWidth, y: y / imageHeight,
+            return CGRect(x: rectX / imageWidth, y: rectY / imageHeight,
                           width: w / imageWidth, height: h / imageHeight)
         } catch {
             NSLog("[BoardRecognizer] pose failed: \(error)")
