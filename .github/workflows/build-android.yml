@@ -62,19 +62,21 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: |
+          set -e
           ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
-          ls -la app/build/outputs/apk/debug/ || true
+          ls -la app/build/outputs/apk/debug/
 
       - name: Build release APK (unsigned)
         working-directory: android
         run: |
+          set -e
           ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build-release.log
-          ls -la app/build/outputs/apk/release/ || true
+          ls -la app/build/outputs/apk/release/
 
       - name: Run unit tests
         working-directory: android
         run: |
-          ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee test.log || true
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee test.log
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
