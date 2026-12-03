@@ -10,8 +10,8 @@ on:
 
 jobs:
   build:
-    # macos-14 为 Apple Silicon，已稳定可用；如配置不可用自动回退 macos-13
-    runs-on: macos-14
+    # macos-14 已 deprecated；使用 macos-15（当前 GitHub Actions 支持）
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
