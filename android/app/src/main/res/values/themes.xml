@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.XiangqiAssistant" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorBackground">#1F1F1F</item>
+        <item name="android:windowBackground">#1F1F1F</item>
+        <item name="android:statusBarColor">#1F1F1F</item>
+    </style>
+</resources>

@@ -1,0 +1,74 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer || true
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Install ONNX Runtime (CocoaPods/SPM dependency)
+        run: |
+          cd ios/XiangqiAssistant
+          # 下载 onnxruntime framework 并放到本地，供 xcodebuild 链接
+          # 官方推荐用 CocoaPods 或 SPM；这里直接下载 xcframework
+          curl -sL -o ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v1.17.3/onnxruntime-ios-1.17.3.zip"
+          unzip -q ort.zip -d ort
+          ls ort/
+
+      - name: Generate Xcode project
+        run: |
+          cd ios/XiangqiAssistant
+          xcodegen generate
+
+      - name: Build unsigned IPA
+        run: |
+          cd ios/XiangqiAssistant
+          # 未签名构建：archive 不签名
+          xcodebuild \
+            -project XiangqiAssistant.xcodeproj \
+            -scheme XiangqiAssistant \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/XiangqiAssistant.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            archive 2>&1 | tee build.log
+
+          # 从 archive 的 Products 目录生成未签名 IPA
+          mkdir -p build/Payload
+          cp -r build/XiangqiAssistant.xcarchive/Products/Applications/XiangqiAssistant.app build/Payload/
+          cd build
+          zip -r XiangqiAssistant-unsigned.ipa Payload
+          ls -la XiangqiAssistant-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XiangqiAssistant-unsigned-ipa
+          path: ios/XiangqiAssistant/build/XiangqiAssistant-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ios/XiangqiAssistant/build.log

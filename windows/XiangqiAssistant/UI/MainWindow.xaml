@@ -1,0 +1,231 @@
+<Window x:Class="XiangqiAssistant.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="象棋助手 - Windows 版" Height="720" Width="1100"
+        WindowStartupLocation="CenterScreen"
+        Background="#1F1F1F" Foreground="#FFFFFF"
+        FontFamily="Microsoft YaHei UI" FontSize="13">
+    <Window.Resources>
+        <Style x:Key="CardPanel" TargetType="Border">
+            <Setter Property="Background" Value="#2D2D30"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button">
+            <Setter Property="Background" Value="#007ACC"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#0098FF"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Background" Value="#555555"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SecondaryButton" TargetType="Button">
+            <Setter Property="Background" Value="#3F3F46"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#4F4F56"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ToggleSwitch" TargetType="CheckBox">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="track" Width="40" Height="20" CornerRadius="10" Background="#555555">
+                                <Border x:Name="thumb" Width="16" Height="16" CornerRadius="8" Background="White" HorizontalAlignment="Left" Margin="2,2,0,0"/>
+                            </Border>
+                            <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="track" Property="Background" Value="#007ACC"/>
+                                <Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="thumb" Property="Margin" Value="0,2,2,0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="540"/>
+            <ColumnDefinition Width="380"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧：棋盘预览 -->
+        <Grid Grid.Column="0" Margin="0,0,12,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 标题栏 -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+                <TextBlock Text="象棋助手" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Text="Windows 版" FontSize="12" Foreground="#888888" VerticalAlignment="Bottom" Margin="8,0,0,4"/>
+            </StackPanel>
+
+            <!-- 棋盘预览区 -->
+            <Border Grid.Row="1" Background="#1A1A1A" CornerRadius="6" ClipToBounds="True">
+                <Grid>
+                    <Image x:Name="PreviewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <!-- 棋盘识别框覆盖层 -->
+                    <Canvas x:Name="OverlayCanvas" IsHitTestVisible="False"/>
+                </Grid>
+            </Border>
+
+            <!-- 底部状态 -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+                <TextBlock x:Name="StatusText" Text="就绪" Foreground="#888888" VerticalAlignment="Center"/>
+                <TextBlock x:Name="FpsText" Text="" Foreground="#666666" Margin="12,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- 右侧：控制面板 -->
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- 棋盘识别 -->
+                <Border Style="{StaticResource CardPanel}">
+                    <StackPanel>
+                        <TextBlock Text="棋盘识别" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button x:Name="CaptureOnceBtn" Style="{StaticResource PrimaryButton}" Content="识别一次" Click="CaptureOnce_Click" Margin="0,0,8,0"/>
+                            <Button x:Name="StartMonitorBtn" Style="{StaticResource SecondaryButton}" Content="开始监控" Click="StartMonitor_Click"/>
+                        </StackPanel>
+                        <Button x:Name="SelectRegionBtn" Style="{StaticResource SecondaryButton}" Content="手动选择棋盘区域" Click="SelectRegion_Click" HorizontalAlignment="Stretch"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <CheckBox x:Name="AutoDetectChk" Content="自动定位" IsChecked="True" VerticalAlignment="Center"/>
+                            <CheckBox x:Name="ContinuousChk" Content="连续监控" IsChecked="True" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 引擎分析 -->
+                <Border Style="{StaticResource CardPanel}">
+                    <StackPanel>
+                        <TextBlock Text="引擎分析" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="思考时间:" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="MovetimeCombo" Margin="8,0,0,0" Width="80">
+                                <ComboBoxItem Content="500ms"/>
+                                <ComboBoxItem Content="1000ms" IsSelected="True"/>
+                                <ComboBoxItem Content="2000ms"/>
+                                <ComboBoxItem Content="5000ms"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="引擎来源:" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="EngineSourceCombo" Margin="8,0,0,0" Width="120">
+                                <ComboBoxItem Content="自动(本地优先)"/>
+                                <ComboBoxItem Content="仅本地 Pikafish"/>
+                                <ComboBoxItem Content="仅云端"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <Button x:Name="AnalyzeBtn" Style="{StaticResource PrimaryButton}" Content="分析当前局面" Click="Analyze_Click" HorizontalAlignment="Stretch"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 推荐着法 -->
+                <Border Style="{StaticResource CardPanel}">
+                    <StackPanel>
+                        <TextBlock Text="推荐着法" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="UCI:" Foreground="#888888"/>
+                            <TextBlock Grid.Column="1" x:Name="BestMoveUci" Text="--" FontFamily="Consolas"/>
+                            <TextBlock Grid.Column="2" Text="中文:" Foreground="#888888" Margin="12,0,0,0"/>
+                            <TextBlock Grid.Column="3" x:Name="BestMoveCn" Text="--" FontWeight="SemiBold"/>
+                        </Grid>
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="评分:" Foreground="#888888"/>
+                            <TextBlock Grid.Column="1" x:Name="ScoreText" Text="--"/>
+                            <TextBlock Grid.Column="2" Text="深度:" Foreground="#888888" Margin="12,0,0,0"/>
+                            <TextBlock Grid.Column="3" x:Name="DepthText" Text="--"/>
+                        </Grid>
+                        <TextBlock Text="主要变化:" Foreground="#888888" Margin="0,4,0,2"/>
+                        <TextBlock x:Name="PvText" Text="--" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Foreground="#AAAAAA"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 自动下棋 -->
+                <Border Style="{StaticResource CardPanel}">
+                    <StackPanel>
+                        <TextBlock Text="自动下棋" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="AutoPlayChk" Style="{StaticResource ToggleSwitch}" Content="启用自动下棋"/>
+                        <TextBlock Text="启用后，识别到轮到己方时自动点击落子" FontSize="11" Foreground="#888888" Margin="0,4,0,8" TextWrapping="Wrap"/>
+                        <Button x:Name="PlayOnceBtn" Style="{StaticResource SecondaryButton}" Content="执行一次推荐着法" Click="PlayOnce_Click" HorizontalAlignment="Stretch"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 设置 -->
+                <Border Style="{StaticResource CardPanel}">
+                    <StackPanel>
+                        <TextBlock Text="设置" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBlock Text="本地引擎路径:" Foreground="#888888"/>
+                        <TextBox x:Name="LocalEnginePath" Margin="0,2,0,4" Background="#3F3F46" Foreground="White" BorderBrush="#555555"/>
+                        <TextBlock Text="NNUE 权重路径:" Foreground="#888888"/>
+                        <TextBox x:Name="NnuePath" Margin="0,2,0,4" Background="#3F3F46" Foreground="White" BorderBrush="#555555"/>
+                        <TextBlock Text="云引擎端点:" Foreground="#888888"/>
+                        <TextBox x:Name="CloudEndpoint" Margin="0,2,0,8" Background="#3F3F46" Foreground="White" BorderBrush="#555555"/>
+                        <Button x:Name="SaveSettingsBtn" Style="{StaticResource SecondaryButton}" Content="保存设置" Click="SaveSettings_Click" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 日志 -->
+                <Border Style="{StaticResource CardPanel}">
+                    <StackPanel>
+                        <TextBlock Text="运行日志" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBox x:Name="LogBox" IsReadOnly="True" Height="120" Background="#1A1A1A" Foreground="#AAAAAA"
+                                 FontFamily="Consolas" FontSize="11" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

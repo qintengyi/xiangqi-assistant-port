@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">象棋助手</string>
+    <string name="accessibility_description">象棋助手自动下棋服务：识别到轮到己方时自动点击棋盘交点完成落子。需要此权限来模拟点击操作。</string>
+</resources>

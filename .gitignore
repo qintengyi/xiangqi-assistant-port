@@ -1,0 +1,32 @@
+# 构建产物
+windows/XiangqiAssistant/dist/
+windows/XiangqiAssistant/bin/
+windows/XiangqiAssistant/obj/
+windows/XiangqiAssistant.Tests/bin/
+windows/XiangqiAssistant.Tests/obj/
+android/.gradle/
+android/app/build/
+android/build/
+android/.verify/
+android/local.properties
+
+# 临时部署文件
+.deploy/transfer/
+
+# IDE
+.vs/
+.idea/
+*.user
+
+# 大文件（用 LFS 或单独管理）
+*.7z
+xiangqi-assistant-upstream/
+
+# 不推上游源码（已在原仓库）
+# 共享资产保留在仓库里（模型文件较大但需要）
+shared-assets/engine/pikafish.nnue
+windows/Pikafish/
+
+# 日志
+*.log
+_src.tar.gz
