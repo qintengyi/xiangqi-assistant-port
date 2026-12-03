@@ -350,8 +350,8 @@ class BoardState(
         blockingPieceCount(from, to) == 0
 
     private fun blockingPieceCount(from: BoardPosition, to: BoardPosition): Int {
-        val cs = Integer.sign(to.col - from.col)
-        val rs = Integer.sign(to.row - from.row)
+        val cs = (to.col - from.col).compareTo(0)
+        val rs = (to.row - from.row).compareTo(0)
         var c = from.col + cs; var r = from.row + rs
         var count = 0
         while (c != to.col || r != to.row) {

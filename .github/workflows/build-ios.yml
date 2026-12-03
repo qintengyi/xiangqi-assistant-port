@@ -8,9 +8,6 @@ on:
       - '.github/workflows/build-ios.yml'
   workflow_dispatch:
 
-env:
-  ORT_VERSION: "1.20.0"
-
 jobs:
   build:
     runs-on: macos-15
@@ -18,11 +15,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show Xcode / CocoaPods versions
+      - name: Show Xcode version
         run: |
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-          pod --version
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -33,33 +29,20 @@ jobs:
           xcodegen generate
           ls -la XiangqiAssistant.xcodeproj
 
-      - name: Create Podfile
+      - name: Resolve Swift Package dependencies
         working-directory: ios/XiangqiAssistant
         run: |
-          cat > Podfile <<'EOF'
-          platform :ios, '16.0'
-          use_frameworks!
+          # 预解析 SPM（会从 GitHub 镜像下载 onnxruntime xcframework）
+          xcodebuild -project XiangqiAssistant.xcodeproj \
+            -scheme XiangqiAssistant \
+            -resolvePackageDependencies 2>&1 | tee spm.log
 
-          target 'XiangqiAssistant' do
-            pod 'onnxruntime-objc', '~> 1.20.0'
-          end
-          EOF
-          cat Podfile
-
-      - name: Pod install
-        working-directory: ios/XiangqiAssistant
-        run: |
-          pod repo update || true
-          pod install --repo-update
-          ls -la Pods/ 2>/dev/null | head -10
-          ls -la XiangqiAssistant.xcworkspace 2>/dev/null
-
-      - name: Build unsigned archive (xcworkspace)
+      - name: Build unsigned archive
         working-directory: ios/XiangqiAssistant
         run: |
           set -o pipefail
           xcodebuild \
-            -workspace XiangqiAssistant.xcworkspace \
+            -project XiangqiAssistant.xcodeproj \
             -scheme XiangqiAssistant \
             -configuration Release \
             -sdk iphoneos \
@@ -105,3 +88,4 @@ jobs:
           name: ios-build-logs
           path: |
             ios/XiangqiAssistant/build.log
+            ios/XiangqiAssistant/spm.log
