@@ -120,7 +120,10 @@ class CloudEngineClient(
         val depth = """"depth"\s*:\s*(\d+)""".toRegex().find(json)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val scoreCp = """"score_cp"\s*:\s*(-?\d+)""".toRegex().find(json)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val scoreMate = """"score_mate"\s*:\s*(-?\d+)""".toRegex().find(json)?.groupValues?.get(1)?.toIntOrNull()
-        val source = """"source"\s*:\s*"([^"]+)"""".toRegex().find(json)?.groupValues?.get(1) ?: "cloud"
+        // 老版本节点（如局域网主力节点）不返回 source 字段，需按 depth 推断：
+        // depth>0 说明经过真实搜索，depth==0 是 chessdb 兜底
+        val explicitSource = """"source"\s*:\s*"([^"]+)"""".toRegex().find(json)?.groupValues?.get(1)
+        val source = explicitSource ?: if (depth > 0) "pikafish" else "chessdb"
         val timeMs = """"time_ms"\s*:\s*(\d+)""".toRegex().find(json)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val pvMatch = """"pv"\s*:\s*\[([^\]]*)\]""".toRegex().find(json)
         val pv = pvMatch?.groupValues?.get(1)

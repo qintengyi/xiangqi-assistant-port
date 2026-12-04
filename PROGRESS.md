@@ -4,6 +4,56 @@
 
 ---
 
+## 2026-12-04 (第7轮 - 云引擎熔断根因修复 + 三端来源标注)
+
+### 状态：全部完成，云引擎 10/10 真皮卡鱼
+
+**发现并修复真正的降级根因（不是引擎故障，是代码 bug）**
+- [x] 现象复现：外网 `/bestmove` 连续返回 `source: chessdb, depth: 0`
+- [x] 排查排除法：
+  - A 上两个 pikafish 进程都在（193MB + 172MB），`systemctl is-active` 均 active
+  - 本机 `curl http://127.0.0.1:8019/health` → 6ms 返回正常
+  - 本机 `curl .../bestmove` → depth 12，`source` 正常
+  - 唯独网关 `upstream_healthy: false`，`upstream_checks: 12`，`upstream_fails: 12`
+- [x] **根因**：`gateway.py` 的健康判定写成了字符串包含匹配
+  ```python
+  ok = st == 200 and '"ok":true' in body
+  ```
+  上游 `json.dumps` 默认输出 `{"ok": true, ...}`（**冒号后有空格**），
+  该条件恒为 False → 连续 3 次失败 → 熔断 → 全部降级 chessdb。
+- [x] 修复：改为 `json.loads(body).get("ok")` 结构化解析
+- [x] 顺带修复：
+  - `/bestmove` 异常路径熔断冷却 30s → 10s，与健康检查一致
+  - 新增 `/eval`、`/analyze` 透传路由（此前 404）
+  - `/nodes` 改为动态反映真实上游地址与健康状态（此前写死内网地址、恒 unhealthy）
+- [x] 新增 `.deploy/fix_health_probe.py`：上传 + 语法校验 + 重启 + 四层验证
+
+**三端来源标注兼容修复**
+
+局域网主力节点 B（v1.3.0）不返回 `source` 字段，三端都显示成 `cloud`，
+无法区分真引擎与 chessdb 兜底。三端统一改为按 `depth` 推断：
+`depth > 0` → `pikafish`，`depth == 0` → `chessdb`。
+
+- [x] Windows `PikafishEngine.cs`
+- [x] Android `EngineClient.kt`
+- [x] iOS `CloudEngineClient.swift`
+
+**验证结果**
+- [x] 外网连续 10 次 `/bestmove`：`pikafish=10, chessdb=0, fail=0`
+- [x] 并发 4 请求：4/4 `source: pikafish`
+- [x] 中局局面：depth 14，`c3c4`，21556 nodes
+- [x] Windows 端到端（复用生产 `CloudEngineClient`）：6/6 真引擎，着法全部合法
+- [x] Windows 规则测试：18/18
+- [x] 三端规则一致性：4/4 与 chessdb 一致
+- [x] A 服务 `is-enabled` 均为 enabled（开机自启），可用内存 1108MB
+
+**Android 本地构建踩坑**
+- [x] 默认 `java` 是 JDK 25，Gradle 8.9 不支持 → 改用 JDK 17
+- [x] 项目路径含中文导致 AGP 拒绝构建 → `gradle.properties` 加
+  `android.overridePathCheck=true`
+
+---
+
 ## 2026-12-04 (第6轮 - 云引擎真引擎化 + iOS 产物净化)
 
 ### 状态：三端构建全部通过；云引擎已跑真皮卡鱼

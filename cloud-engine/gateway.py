@@ -116,7 +116,17 @@ def check_upstream(upstream_url):
     """
     try:
         st, body = http_request(upstream_url + "/health", timeout=8)
-        ok = st == 200 and '"ok":true' in body
+        # 必须用 JSON 解析判断，不能做字符串包含匹配：
+        # 上游 json.dumps 默认输出 '{"ok": true, ...}'，冒号后有空格，
+        # 用 '"ok":true' in body 会永远为 False，导致上游始终被判为不可用，
+        # 所有请求都被降级到 chessdb（这正是线上长期 source=chessdb 的真凶）。
+        ok = False
+        if st == 200:
+            try:
+                parsed = json.loads(body)
+                ok = bool(parsed.get("ok"))
+            except (ValueError, AttributeError):
+                ok = False
         with UPSTREAM.lock:
             UPSTREAM.last_check = time.time()
             UPSTREAM.total += 1
@@ -175,14 +185,14 @@ def query_pikafish(upstream_url, fen, movetime):
             UPSTREAM.fail_streak += 1
             if UPSTREAM.fail_streak >= 3:
                 UPSTREAM.healthy = False
-                UPSTREAM.fail_until = time.time() + 30
+                UPSTREAM.fail_until = time.time() + 10
         return None
     except Exception:
         with UPSTREAM.lock:
             UPSTREAM.fail_streak += 1
             if UPSTREAM.fail_streak >= 3:
                 UPSTREAM.healthy = False
-                UPSTREAM.fail_until = time.time() + 30
+                UPSTREAM.fail_until = time.time() + 10
         return None
 
 
@@ -256,9 +266,11 @@ class Handler(BaseHTTPRequestHandler):
                 "stats": STATS,
             })
         elif path == "/nodes":
+            with UPSTREAM.lock:
+                up_ok = UPSTREAM.healthy
             self._json(200, {"nodes": [
                 {"url": "http://47.106.203.46:8018", "role": "gateway", "healthy": True},
-                {"url": "http://192.168.1.9:8017", "role": "pikafish-primary", "healthy": upstream_available()},
+                {"url": self.server.upstream_url, "role": "pikafish-primary", "healthy": up_ok},
             ]})
         elif path == "/cdb":
             qs = urllib.parse.parse_qs(self.path.split("?", 1)[-1] if "?" in self.path else "")
@@ -284,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path not in ("/bestmove", "/cdb"):
+        if path not in ("/bestmove", "/cdb", "/eval", "/analyze"):
             self._json(404, {"ok": False, "error": "not found"})
             return
         try:
@@ -292,6 +304,31 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(n)
         except Exception as e:
             self._json(400, {"ok": False, "error": "read body: %s" % e})
+            return
+
+        # /eval 与 /analyze 直接透传给上游引擎池，保持接口与 cloud_server 一致
+        if path in ("/eval", "/analyze"):
+            if not upstream_available():
+                threading.Thread(target=check_upstream, args=(self.server.upstream_url,), daemon=True).start()
+                self._json(503, {"ok": False, "error": "engine upstream unavailable"})
+                return
+            try:
+                st, body = http_request(
+                    self.server.upstream_url + path,
+                    data=raw.decode("utf-8", errors="replace"),
+                    timeout=12,
+                    method="POST",
+                )
+                try:
+                    obj = json.loads(body)
+                except ValueError:
+                    obj = {"ok": False, "error": "bad upstream response"}
+                if st == 200 and obj.get("ok"):
+                    obj["source"] = "pikafish"
+                self._json(st, obj)
+            except Exception as e:
+                STATS["errors"] += 1
+                self._json(502, {"ok": False, "error": "upstream: %s" % e})
             return
 
         if path == "/cdb":

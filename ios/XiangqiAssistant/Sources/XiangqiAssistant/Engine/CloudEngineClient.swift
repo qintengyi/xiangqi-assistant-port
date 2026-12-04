@@ -77,13 +77,19 @@ final class CloudEngineClient {
               let bestmove = json["bestmove"] as? String,
               !bestmove.isEmpty, bestmove != "(none)" else { return nil }
 
+        let depth = json["depth"] as? Int
+        // 老版本节点（如局域网主力节点）不返回 source 字段，需按 depth 推断：
+        // depth>0 说明经过真实搜索，depth==0 是 chessdb 兜底
+        let explicitSource = json["source"] as? String
+        let source = explicitSource ?? ((depth ?? 0) > 0 ? "pikafish" : "chessdb")
+
         return EngineMove(
             uci: bestmove.trimmingCharacters(in: CharacterSet(charactersIn: "\0")),
             scoreCp: json["score_cp"] as? Int,
             scoreMate: json["score_mate"] as? Int,
-            depth: json["depth"] as? Int,
+            depth: depth,
             pv: json["pv"] as? [String],
-            source: json["source"] as? String,
+            source: source,
             timeMs: json["time_ms"] as? Int
         )
     }

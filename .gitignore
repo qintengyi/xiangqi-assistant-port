@@ -13,6 +13,10 @@ android/local.properties
 
 # 临时部署文件
 .deploy/transfer/
+.deploy/.venv/
+
+# 一次性验证工程（内含模型与构建产物，不入库）
+.verify/
 
 # IDE
 .vs/

@@ -12,29 +12,35 @@
 | Windows 版（WPF/.NET 8） | ✅ 通过 | 18/18 单测；发布包 92MB |
 | Android 版（Kotlin/Compose） | ✅ 通过 | 9/9 单测；release APK 已签名可装 |
 | iOS 版（SwiftUI + Broadcast 扩展） | ✅ 通过 | CI 构建成功；unsigned IPA 46MB |
-| 云引擎（真 Pikafish） | ✅ 通过 | 8/8 连续请求均 `source: pikafish` |
+| 云引擎（真 Pikafish） | ✅ 通过 | 10/10 连续请求均 `source: pikafish` |
 | 规则引擎正确性 | ✅ 通过 | 13/13 局面与 chessdb 权威一致 |
 | 自动下棋默认关闭 | ✅ 通过 | Windows/Android 均为 opt-in |
 | 三端 UI 原生风格 | ✅ 通过 | Fluent / Material 3 / SwiftUI |
+| Windows 云引擎链路 | ✅ 通过 | 6/6 真引擎 + 着法合法性校验 |
 
 ---
 
 ## 二、实测证据
 
-### 2.1 云引擎：连续 8 次请求，零降级
+### 2.1 云引擎：连续 10 次请求，零降级
 
 ```
-1: source=pikafish  bestmove=b2e2  depth=13
-2: source=pikafish  bestmove=b2e2  depth=12
-3: source=pikafish  bestmove=b2e2  depth=14
-4: source=pikafish  bestmove=b2e2  depth=13
-5: source=pikafish  bestmove=b2e2  depth=12
-6: source=pikafish  bestmove=h2e2  depth=13
-7: source=pikafish  bestmove=b2e2  depth=12
-8: source=pikafish  bestmove=h2e2  depth=13
+1  -> "source": "pikafish" "bestmove": "h0g2"
+2  -> "source": "pikafish" "bestmove": "b2e2"
+3  -> "source": "pikafish" "bestmove": "h2e2"
+4  -> "source": "pikafish" "bestmove": "b2e2"
+5  -> "source": "pikafish" "bestmove": "h2e2"
+6  -> "source": "pikafish" "bestmove": "b2e2"
+7  -> "source": "pikafish" "bestmove": "h2e2"
+8  -> "source": "pikafish" "bestmove": "b2e2"
+9  -> "source": "pikafish" ...
+10 -> "source": "pikafish" ...
 
-结果: pikafish=8, chessdb=0
+结果: pikafish=10, chessdb=0, fail=0
 ```
+
+并发 4 请求：4/4 均为 `source: pikafish`。
+中局局面 `r1bakab1r/9/1cn3nc1/...`：depth 14，`c3c4`，21556 nodes，1217ms。
 
 不同局面均正确：
 
@@ -43,6 +49,57 @@
 | 初始局面（红走） | 14 | `h2e2` | 23289 |
 | 中局（黑走） | 11 | `g6g5` | 20895 |
 | 残局（单马） | 245 | `e2g0` | 74272 |
+
+### 2.1.1 关键根因修复：健康探测字符串匹配
+
+线上长期出现 `source: chessdb, depth: 0` 的假连接现象。排查发现**并非**上游引擎故障：
+上游 `/health` 本机 curl 仅 6ms 正常返回，但网关判其不可用。
+
+根因在 `gateway.py` 的健康检查：
+
+```python
+# 错误写法：json.dumps 默认输出 '{"ok": true, ...}'，冒号后有空格
+ok = st == 200 and '"ok":true' in body
+```
+
+该条件永远为 `False`，连续 3 次失败后触发熔断，所有 `/bestmove` 降级到 chessdb。
+修复为结构化解析：
+
+```python
+ok = False
+if st == 200:
+    try:
+        ok = bool(json.loads(body).get("ok"))
+    except (ValueError, AttributeError):
+        ok = False
+```
+
+同时把 `/bestmove` 异常路径的熔断冷却从 30s 统一为 10s，并新增 `/eval`、`/analyze`
+透传路由，`/nodes` 改为动态反映真实上游地址与健康状态。
+
+### 2.1.2 客户端来源标注兼容
+
+局域网主力节点（B，v1.3.0）不返回 `source` 字段，三端此前显示为 `cloud`，
+无法区分是真引擎还是 chessdb 兜底。三端统一改为：
+
+```text
+若响应含 source -> 直接使用
+否则按 depth 推断：depth > 0 视为 pikafish，depth == 0 视为 chessdb
+```
+
+Windows 端到端实测（复用生产 `CloudEngineClient`，不打桩）：
+
+```
+[1] bestmove=b2e2 source=pikafish depth=15 cp=24 time=811ms  [OK] 合法，炮八平五
+[2] bestmove=h2e2 source=pikafish depth=9  cp=30 time=932ms  [OK] 合法，炮二平五
+[3] bestmove=h2e2 source=pikafish depth=14 cp=14 time=818ms  [OK] 合法，炮二平五
+[4] bestmove=h2e2 source=pikafish depth=11 cp=32 time=991ms  [OK] 合法，炮二平五
+[5] bestmove=b2e2 source=pikafish depth=13 cp=25 time=808ms  [OK] 合法，炮八平五
+[6] bestmove=b2e2 source=pikafish depth=9  cp=26 time=863ms  [OK] 合法，炮八平五
+
+结果: pikafish=6 chessdb=0 failed=0
+PASS
+```
 
 ### 2.2 规则引擎：与 chessdb 权威库交叉验证
 

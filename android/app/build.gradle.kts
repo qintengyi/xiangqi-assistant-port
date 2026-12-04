@@ -42,4 +42,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.3")
+
+    // 单元测试（规则引擎为纯 Kotlin/JVM 逻辑，无需 Robolectric）
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit:1.9.24")
 }

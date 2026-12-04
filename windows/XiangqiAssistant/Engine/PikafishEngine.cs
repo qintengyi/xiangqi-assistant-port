@@ -255,6 +255,10 @@ namespace XiangqiAssistant.Engine
             if (root.TryGetProperty("score_cp", out var scEl) && scEl.ValueKind == JsonValueKind.Number) move.ScoreCp = scEl.GetInt32();
             if (root.TryGetProperty("score_mate", out var smEl) && smEl.ValueKind == JsonValueKind.Number) move.ScoreMate = smEl.GetInt32();
             if (root.TryGetProperty("source", out var srcEl)) move.Source = srcEl.GetString() ?? "cloud";
+            // 老版本节点（如局域网主力节点 v1.3.0）不返回 source 字段，
+            // 需按 depth 推断：depth>0 说明经过真实搜索，depth==0 为 chessdb 兜底
+            if (!root.TryGetProperty("source", out _))
+                move.Source = move.Depth > 0 ? "pikafish" : "chessdb";
             if (root.TryGetProperty("time_ms", out var tmEl) && tmEl.TryGetInt32(out int tm)) move.TimeMs = tm;
             if (root.TryGetProperty("pv", out var pvEl) && pvEl.ValueKind == JsonValueKind.Array)
             {
