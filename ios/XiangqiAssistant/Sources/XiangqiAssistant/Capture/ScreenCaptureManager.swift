@@ -52,18 +52,18 @@ final class ScreenCaptureManager: NSObject, RPBroadcastActivityViewControllerDel
     // MARK: - 取帧
 
     /// 取当前可识别的一帧。
-    /// 优先级：Extension 写入的共享帧 → 本 App 窗口截图。
+    /// 优先级：Extension 写入的共享帧 → nil（跨 App 场景下截自己 App 的画面毫无意义）。
+    ///
+    /// 注意：旧版本在共享帧不存在时会降级截「本 App 自己的窗口」，
+    /// 拿到的是本 App 的 UI 而不是棋盘，识别必然失败还让人困惑。
+    /// 跨 App 取帧只有两条合法路径：Broadcast Extension（App Group）或剪贴板/相册导入。
     func currentFrame() -> UIImage? {
         // 1) ReplayKit 扩展写入的最新帧（跨 App 画面）
         if let image = BroadcastBridge.readLatestFrame() {
-            if let age = BroadcastBridge.frameAge(), age < 3.0 {
-                return image
-            }
-            // 过期帧也返回一次，避免录制暂停时完全无画面
             return image
         }
-        // 2) 降级：本 App 窗口
-        return ScreenCaptureManager.captureCurrentScreen().map { UIImage(cgImage: $0) }
+        // 2) 无共享帧时返回 nil，由 UI 层引导用户走剪贴板/相册导入
+        return nil
     }
 
     /// 共享帧是否可用（跨 App 录屏是否真的在跑）

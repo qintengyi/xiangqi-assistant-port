@@ -1,13 +1,17 @@
 package com.xiangqi.assistant.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -27,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiangqi.assistant.accessibility.AutoPlayAccessibilityService
-import com.xiangqi.assistant.capture.ScreenCapture
+import com.xiangqi.assistant.capture.ScreenCaptureService
 import com.xiangqi.assistant.engine.ChineseNotation
 import com.xiangqi.assistant.engine.CloudEngineClient
 import com.xiangqi.assistant.model.*
@@ -37,7 +41,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    private var screenCapture: ScreenCapture? = null
     private var recognizer: BoardRecognizer? = null
     private val cloudEngine = CloudEngineClient()
 
@@ -55,25 +58,54 @@ class MainActivity : ComponentActivity() {
         val log: String = "",
         val autoPlay: Boolean = false,
         val monitoring: Boolean = false,
+        val capturing: Boolean = false,
         val confidence: Double = 0.0
     )
 
+    /** Android 13+ 通知权限：前台服务通知不显示会导致部分机型直接拒绝启动前台服务 */
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        appendLog(if (granted) "通知权限已授予" else "通知权限被拒绝（录屏通知可能不显示）")
+    }
+
+    /** 系统录屏授权回调 → 转交前台服务启动采集 */
     private val captureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK && result.data != null) {
-            screenCapture?.start(result.resultCode, result.data!!)
-            uiState.value = uiState.value.copy(status = "屏幕录制已启动")
-            appendLog("屏幕录制已启动")
+            try {
+                // Android 14 起 MediaProjection 必须由前台服务持有，
+                // 直接在 Activity 里 createVirtualDisplay 会抛 SecurityException 闪退。
+                val svc = ScreenCaptureService.start(this, result.resultCode, result.data!!)
+                ContextCompat.startForegroundService(this, svc)
+                uiState.value = uiState.value.copy(status = "屏幕录制已启动", capturing = true)
+                appendLog("屏幕录制已启动（前台服务）")
+            } catch (t: Throwable) {
+                uiState.value = uiState.value.copy(status = "启动录屏失败")
+                appendLog("启动录屏失败: ${t.javaClass.simpleName}: ${t.message}")
+            }
         } else {
-            uiState.value = uiState.value.copy(status = "屏幕录制被拒绝")
+            uiState.value = uiState.value.copy(status = "屏幕录制被拒绝", capturing = false)
             appendLog("屏幕录制被拒绝")
         }
     }
 
+    private fun requestStartCapture() {
+        // 先要通知权限（Android 13+），再弹系统录屏授权
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val mgr = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
+                as android.media.projection.MediaProjectionManager
+        captureLauncher.launch(mgr.createScreenCaptureIntent())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screenCapture = ScreenCapture(this)
         loadModels()
         setContent {
             MaterialTheme(
@@ -154,8 +186,13 @@ class MainActivity : ComponentActivity() {
                         Spacer(modifier = Modifier.height(8.dp))
                         Row {
                             Button(onClick = {
-                                captureLauncher.launch(ScreenCapture.createIntent(this@MainActivity))
-                            }) { Text("开始屏幕录制") }
+                                if (!state.capturing) requestStartCapture()
+                                else {
+                                    ScreenCaptureService.stop(this@MainActivity)
+                                    uiState.value = uiState.value.copy(capturing = false, status = "屏幕录制已停止")
+                                    appendLog("屏幕录制已停止")
+                                }
+                            }) { Text(if (state.capturing) "停止屏幕录制" else "开始屏幕录制") }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(onClick = {
                                 scope.launch { captureAndRecognize() }
@@ -259,14 +296,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun captureAndRecognize(): com.xiangqi.assistant.recognition.RecognitionResult? {
-        val capture = screenCapture ?: return null
         val rec = recognizer ?: run {
             appendLog("识别器未初始化"); return null
         }
+        if (!ScreenCaptureService.isRunning) {
+            appendLog("请先点「开始屏幕录制」")
+            return null
+        }
         return withContext(Dispatchers.Default) {
             try {
-                val bmp = capture.captureFrame()
-                if (bmp == null) { appendLog("无帧"); return@withContext null }
+                val bmp = ScreenCaptureService.grabFrame()
+                if (bmp == null) { appendLog("无帧（刚启动时需等待 1~2 秒）"); return@withContext null }
                 val result = rec.recognize(bmp)
                 if (result == null) {
                     uiState.value = uiState.value.copy(preview = bmp, status = "未检测到棋盘")
@@ -335,7 +375,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        screenCapture?.stop()
+        // 注意：不停止采集服务——用户切到象棋游戏时 Activity 会 onDestroy，
+        // 若在这里 stop 会把录屏杀掉。采集服务由用户手动停止或系统回收。
         recognizer?.close()
     }
 }

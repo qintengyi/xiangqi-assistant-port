@@ -59,6 +59,22 @@ final class ViewModel: ObservableObject {
         capture.requestStartBroadcast(from: vc)
     }
 
+    /// 从剪贴板读取截图并识别。
+    ///
+    /// 这是未签名 IPA 重签后最可靠的路径：重签证书通常没有 App Group 能力，
+    /// Broadcast Extension 写不了共享容器；而剪贴板不需要任何 entitlement。
+    /// 流程：在象棋 App 里 截图(电源键+音量上) → 切回本 App → 点「从剪贴板识别」。
+    func importFromPasteboard() {
+        guard UIPasteboard.general.hasImages,
+              let uiImage = UIPasteboard.general.image else {
+            appendLog("剪贴板没有图片：请先在象棋 App 里同时按「电源键+音量上」截图")
+            status = "剪贴板无图片"
+            return
+        }
+        appendLog("已从剪贴板取图")
+        importImage(uiImage)
+    }
+
     func stopBroadcast() {
         capture.stopBroadcast()
     }

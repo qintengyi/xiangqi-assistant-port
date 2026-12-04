@@ -55,29 +55,37 @@ struct ContentView: View {
                 // 右侧：控制面板
                 ScrollView {
                     VStack(spacing: 12) {
-                        // 屏幕识别
-                        card("屏幕识别") {
-                            if vm.broadcastLive {
-                                Button("停止系统录屏", role: .destructive) { vm.stopBroadcast() }
-                                    .buttonStyle(.bordered)
-                            } else {
-                                Button("开始系统录屏") { vm.requestBroadcast() }
-                                    .buttonStyle(.borderedProminent)
+                    // 屏幕识别
+                    card("屏幕识别") {
+                        if vm.broadcastLive {
+                            Button("停止系统录屏", role: .destructive) { vm.stopBroadcast() }
+                                .buttonStyle(.bordered)
+                        } else {
+                            Button("开始系统录屏") { vm.requestBroadcast() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        Button("识别一次") { vm.captureOnce() }
+                            .buttonStyle(.bordered)
+                        Button("从剪贴板识别") { vm.importFromPasteboard() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.orange)
+                        Button("从相册导入棋局") { showPhotoPicker = true }
+                            .buttonStyle(.bordered)
+                        Toggle("连续监控", isOn: $vm.monitoring)
+                            .onChange(of: vm.monitoring) { on in
+                                if on { vm.startMonitorLoop() } else { vm.stopMonitorLoop() }
                             }
-                            Button("识别一次") { vm.captureOnce() }
-                                .buttonStyle(.bordered)
-                            Button("从相册导入棋局") { showPhotoPicker = true }
-                                .buttonStyle(.bordered)
-                            Toggle("连续监控", isOn: $vm.monitoring)
-                                .onChange(of: vm.monitoring) { on in
-                                    if on { vm.startMonitorLoop() } else { vm.stopMonitorLoop() }
-                                }
-                            if !vm.appGroupAvailable {
-                                Text("App Group 不可用：录屏无法跨 App 取帧，请用「从相册导入」")
+                        if !vm.appGroupAvailable {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("当前签名不支持 App Group：系统录屏无法跨 App 取帧")
                                     .font(.caption2)
                                     .foregroundColor(.orange)
+                                Text("推荐流程：切到象棋 App → 按电源键+音量上截图 → 切回本 App → 点「从剪贴板识别」")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
                             }
                         }
+                    }
 
                         // 引擎分析
                         card("引擎分析") {
@@ -92,13 +100,15 @@ struct ContentView: View {
 
                         // 提示
                         card("使用提示") {
-                            Text("A. 系统录屏（推荐）：点「开始系统录屏」→ 选择「象棋助手录屏」扩展 → 切到象棋游戏 → 回本 App 看推荐")
+                            Text("A. 剪贴板识别（推荐，任何签名都可用）：切到象棋 App → 电源键+音量上截图 → 切回 → 点「从剪贴板识别」")
                                 .font(.caption)
-                            Text("B. 相册导入：在象棋游戏截图 → 回本 App 点「从相册导入棋局」")
+                            Text("B. 系统录屏：点「开始系统录屏」→ 选「象棋助手录屏」→ 录屏中回本 App 自动识别（需签名支持 App Group）")
                                 .font(.caption)
-                            Text("C. iOS 版只接云引擎，无需本地 Pikafish")
+                            Text("C. 相册导入：在象棋游戏截图 → 回本 App 点「从相册导入棋局」")
                                 .font(.caption)
-                            Text("D. 云端: 47.106.203.46:8018 (公网)")
+                            Text("D. iOS 版只接云引擎，无需本地 Pikafish")
+                                .font(.caption)
+                            Text("E. 云端: 47.106.203.46:8018 (公网)")
                                 .font(.caption).foregroundColor(.secondary)
                         }
 
