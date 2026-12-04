@@ -102,7 +102,11 @@ final class PictureInPictureController: NSObject {
         }
         if pipController == nil {
             guard let layer = displayLayer else { return }
-            let pip = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer))
+            // sampleBufferDisplayLayer 初始化器要求 playbackDelegate（iOS 15+ API）
+            let source = AVPictureInPictureController.ContentSource(
+                sampleBufferDisplayLayer: layer,
+                playbackDelegate: self)
+            let pip = AVPictureInPictureController(contentSource: source)
             pip.delegate = self
             pipController = pip
         }
@@ -119,7 +123,7 @@ final class PictureInPictureController: NSObject {
         guard let buffer = Self.pixelBuffer(from: rendered),
               let sample = Self.sampleBuffer(from: buffer) else { return }
 
-        layer.flushAndRemoveEnqueuedImages()
+        layer.flush()
         layer.enqueue(sample)
     }
 
@@ -241,15 +245,34 @@ final class PictureInPictureController: NSObject {
             sampleTiming: &timing,
             sampleBufferOut: &sample)
         guard let sb = sample else { return nil }
-        // 附件必须带，否则 PiP/显示层拒绝渲染
+        // 附件必须带，否则 PiP/显示层拒绝渲染。
+        // kCMSampleBufferAttachmentKey_DisplayImmediately 是 String 常量，CFDictionary 值需 CFBoolean。
         let attachments = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: true)
         if let arr = attachments, CFArrayGetCount(arr) > 0 {
             let dict = unsafeBitCast(CFArrayGetValueAtIndex(arr, 0), to: CFMutableDictionary.self)
             CFDictionarySetValue(dict,
-                                 Unmanaged.passUnretained(kCMSampleBufferAttachmentKey_DisplayImmediately).toOpaque(),
-                                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+                                 kCMSampleBufferAttachmentKey_DisplayImmediately as CFString,
+                                 kCFBooleanTrue)
         }
         return sb
+    }
+}
+
+// MARK: - AVSampleBufferPlaybackCoordinatorDelegate（PiP ContentSource 必需）
+
+extension PictureInPictureController: AVSampleBufferPlaybackCoordinatorDelegate {
+
+    // 静态图像场景不需要复杂时间控制；实现协议要求的两个空实现即可满足
+    // AVPictureInPictureController.ContentSource 的 playbackDelegate 参数。
+
+    func playbackCoordinator(_ playbackCoordinator: AVSampleBufferPlaybackCoordinator,
+                             didTranslateTimeRange timeRange: CMTimeRange) {
+        // no-op：静态帧没有时间轴
+    }
+
+    func playbackCoordinator(_ playbackCoordinator: AVSampleBufferPlaybackCoordinator,
+                             didUpdatePausedState paused: Bool) {
+        // no-op：PiP 暂停/恢复对静态画面无意义
     }
 }
 
