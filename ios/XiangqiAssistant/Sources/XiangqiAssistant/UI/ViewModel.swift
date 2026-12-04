@@ -3,6 +3,15 @@ import Combine
 import UIKit
 import PhotosUI
 
+/// 推荐着法箭头（归一化 0-1 坐标，映射到预览图上绘制）
+struct ArrowInfo {
+    let fromNorm: CGPoint   // 归一化棋盘内坐标（0-1，相对整个截图）
+    let toNorm: CGPoint
+    let label: String       // 中文记谱
+    /// 预览图的原始像素尺寸（用于 aspectFit 换算）
+    let imageSize: CGSize
+}
+
 /// 主视图模型
 final class ViewModel: ObservableObject {
     @Published var previewImage: UIImage?
@@ -17,6 +26,8 @@ final class ViewModel: ObservableObject {
     @Published var confidence: Double = 0
     @Published var broadcastLive: Bool = false
     @Published var appGroupAvailable: Bool = false
+    /// 预览图上绘制的推荐箭头（nil 清除）
+    @Published var arrow: ArrowInfo?
 
     let capture = ScreenCaptureManager()
     private let cloud = CloudEngineClient()
@@ -143,11 +154,32 @@ final class ViewModel: ObservableObject {
                 depth = "\(move.depth ?? 0)"
                 pv = move.pv?.joined(separator: " ") ?? ""
                 status = "来源: \(move.source ?? "cloud")"
+                let img = frame
+                arrow = Self.makeArrow(move: move.uci, result: result, image: img)
                 appendLog("分析完成: \(move.uci) (\(bestMoveCn))")
             } catch {
                 appendLog("分析失败: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// 从相册导入棋局截图识别（App Group 不可用时的可靠降级路径）
+    /// 由识别结果 + 着法构造预览图箭头（归一化坐标）
+    static func makeArrow(move uci: String, result: BoardRecognizer.Result, image: UIImage) -> ArrowInfo? {
+        guard let mv = UCIMove(uci: uci) else { return nil }
+        let r = result.boardRect
+        // 交点 → 整图归一化坐标：boardRect 是归一化 CGRect
+        func pt(_ pos: BoardPosition) -> CGPoint {
+            CGPoint(
+                x: r.origin.x + r.width * CGFloat(pos.col) / 8.0,
+                y: r.origin.y + r.height * CGFloat(pos.row) / 9.0
+            )
+        }
+        let label = ChineseNotation.convert(uci: uci, state: result.boardState)
+        let size = image.size.width > 0 && image.size.height > 0
+            ? image.size
+            : CGSize(width: 1, height: 1)
+        return ArrowInfo(fromNorm: pt(mv.from), toNorm: pt(mv.to), label: label, imageSize: size)
     }
 
     /// 从相册导入棋局截图识别（App Group 不可用时的可靠降级路径）
@@ -171,6 +203,7 @@ final class ViewModel: ObservableObject {
                     depth = "\(move.depth ?? 0)"
                     pv = move.pv?.joined(separator: " ") ?? ""
                     status = "来源: \(move.source ?? "cloud")"
+                    arrow = Self.makeArrow(move: move.uci, result: result, image: uiImage)
                     appendLog("分析完成: \(move.uci) (\(bestMoveCn))")
                 } catch {
                     appendLog("分析失败: \(error.localizedDescription)")

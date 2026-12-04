@@ -23,7 +23,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal)
 
-                    // 预览区
+                    // 预览区（叠加推荐着法箭头）
                     ZStack {
                         Rectangle().fill(Color.black.opacity(0.8))
                         if let img = vm.previewImage {
@@ -36,6 +36,10 @@ struct ContentView: View {
                                     .foregroundColor(.secondary)
                                     .font(.caption)
                             }
+                        }
+                        // 推荐着法箭头覆盖层
+                        if let arrow = vm.arrow, vm.previewImage != nil {
+                            MoveArrowOverlay(arrow: arrow)
                         }
                     }
                     .cornerRadius(12)
@@ -96,6 +100,10 @@ struct ContentView: View {
                             infoRow("评分", vm.score)
                             infoRow("深度", vm.depth)
                             infoRow("变化", vm.pv)
+                            if vm.arrow != nil {
+                                Button("清除箭头") { vm.arrow = nil }
+                                    .buttonStyle(.bordered)
+                            }
                         }
 
                         // 提示
@@ -106,9 +114,12 @@ struct ContentView: View {
                                 .font(.caption)
                             Text("C. 相册导入：在象棋游戏截图 → 回本 App 点「从相册导入棋局」")
                                 .font(.caption)
-                            Text("D. iOS 版只接云引擎，无需本地 Pikafish")
+                            Text("D. 分析完成后，预览图上会绘制推荐着法箭头（蓝色 from→to）")
                                 .font(.caption)
-                            Text("E. 云端: 47.106.203.46:8018 (公网)")
+                            Text("E. iOS 平台限制：普通 App 无法在其他 App 上方绘制系统级悬浮窗箭头，只能在预览图内显示")
+                                .font(.caption)
+                                .foregroundColor(.orange)
+                            Text("F. 云端: 47.106.203.46:8018 (公网)")
                                 .font(.caption).foregroundColor(.secondary)
                         }
 
@@ -156,5 +167,98 @@ struct ContentView: View {
             Text(value)
         }
         .font(.callout)
+    }
+}
+
+/// 推荐着法箭头覆盖层：绘制在预览图上方。
+/// arrow 坐标是相对整张截图的归一化值，此处按 aspectFit 的实际显示区域换算。
+struct MoveArrowOverlay: View {
+    let arrow: ArrowInfo
+
+    var body: some View {
+        GeometryReader { geo in
+            let layout = fittedRect(container: geo.size, imageSize: arrow.imageSize)
+            if let rect = layout {
+                let scale = min(rect.width, rect.height)
+                let from = CGPoint(
+                    x: rect.minX + arrow.fromNorm.x * rect.width,
+                    y: rect.minY + arrow.fromNorm.y * rect.height
+                )
+                let to = CGPoint(
+                    x: rect.minX + arrow.toNorm.x * rect.width,
+                    y: rect.minY + arrow.toNorm.y * rect.height
+                )
+                ZStack {
+                    ArrowShape(from: from, to: to, headSize: max(10, scale * 0.05))
+                        .fill(Color.blue.opacity(0.75))
+                    ArrowShape(from: from, to: to, headSize: max(10, scale * 0.05))
+                        .stroke(Color.white.opacity(0.9), lineWidth: 2)
+                    // 起点圆点
+                    Circle()
+                        .fill(Color.yellow.opacity(0.9))
+                        .frame(width: max(10, scale * 0.05), height: max(10, scale * 0.05))
+                        .position(from)
+                    // 中点标签
+                    Text(arrow.label)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.black.opacity(0.7))
+                        .cornerRadius(5)
+                        .position(
+                            x: (from.x + to.x) / 2,
+                            y: (from.y + to.y) / 2 - 14
+                        )
+                }
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// 计算 scaledToFit 后图片在容器中的实际显示矩形（letterbox 居中）
+    private func fittedRect(container: CGSize, imageSize: CGSize) -> CGRect? {
+        guard imageSize.width > 0, imageSize.height > 0,
+              container.width > 0, container.height > 0 else { return nil }
+        let scale = min(container.width / imageSize.width, container.height / imageSize.height)
+        let w = imageSize.width * scale
+        let h = imageSize.height * scale
+        return CGRect(
+            x: (container.width - w) / 2,
+            y: (container.height - h) / 2,
+            width: w,
+            height: h
+        )
+    }
+}
+
+/// 箭头形状（含三角头）
+struct ArrowShape: Shape {
+    let from: CGPoint
+    let to: CGPoint
+    let headSize: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let dx = to.x - from.x
+        let dy = to.y - from.y
+        let len = sqrt(dx * dx + dy * dy)
+        if len < 1 { return p }
+        let ux = dx / len
+        let uy = dy / len
+        let startGap: CGFloat = min(14, len * 0.15)
+        let sx = from.x + ux * startGap
+        let sy = from.y + uy * startGap
+        let ex = to.x - ux * headSize
+        let ey = to.y - uy * headSize
+        // 线身
+        p.move(to: CGPoint(x: sx, y: sy))
+        p.addLine(to: CGPoint(x: ex, y: ey))
+        // 三角头
+        let wing = headSize * 0.6
+        p.move(to: to)
+        p.addLine(to: CGPoint(x: ex - uy * wing, y: ey + ux * wing))
+        p.addLine(to: CGPoint(x: ex + uy * wing, y: ey - ux * wing))
+        p.closeSubpath()
+        return p
     }
 }

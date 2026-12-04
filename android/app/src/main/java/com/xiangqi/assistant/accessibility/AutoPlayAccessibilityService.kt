@@ -35,10 +35,18 @@ class AutoPlayAccessibilityService : AccessibilityService() {
         fun get(): AutoPlayAccessibilityService? = instance
     }
 
+    /** 上报状态变化给 UI（开关无障碍时立即反映） */
+    private fun notifyState() {
+        try {
+            com.xiangqi.assistant.pipeline.AssistantState.a11yConnected = instance != null
+        } catch (_: Throwable) { }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         Log.i(TAG, "无障碍自动下棋服务已连接")
+        notifyState()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -47,18 +55,20 @@ class AutoPlayAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        notifyState()
         super.onDestroy()
     }
 
-    /** 执行一步着法：点击 from 交点 → 点击 to 交点 */
-    fun executeMove(move: UciMove) {
-        if (!enabled) return
-        if (boardScreenRect.width() <= 0 || boardScreenRect.height() <= 0) return
+    /** 执行一步着法：点击 from 交点 → 点击 to 交点。返回手势是否派发成功 */
+    fun executeMove(move: UciMove): Boolean {
+        if (!enabled) return false
+        if (boardScreenRect.width() <= 0 || boardScreenRect.height() <= 0) return false
         val fromPt = intersection(move.from.col, move.from.row)
         val toPt = intersection(move.to.col, move.to.row)
-        click(fromPt)
+        val ok1 = click(fromPt)
         try { Thread.sleep(250) } catch (_: InterruptedException) {}
-        click(toPt)
+        val ok2 = click(toPt)
+        return ok1 && ok2
     }
 
     private fun intersection(col: Int, row: Int): android.graphics.Point {
@@ -67,10 +77,10 @@ class AutoPlayAccessibilityService : AccessibilityService() {
         return android.graphics.Point(x, y)
     }
 
-    private fun click(point: android.graphics.Point) {
+    private fun click(point: android.graphics.Point): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
             Log.w(TAG, "需要 Android 7.0+ 才能用手势 API")
-            return
+            return false
         }
         val path = Path().apply { moveTo(point.x.toFloat(), point.y.toFloat()) }
         val stroke = GestureDescription.StrokeDescription(path, 0, 80)
@@ -84,5 +94,6 @@ class AutoPlayAccessibilityService : AccessibilityService() {
             }
         }, null)
         if (!ok) Log.w(TAG, "手势派发失败")
+        return ok
     }
 }

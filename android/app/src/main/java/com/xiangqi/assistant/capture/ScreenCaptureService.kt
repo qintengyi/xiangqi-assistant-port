@@ -61,6 +61,17 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    /** 通知共享状态：采集已停止（Activity 被销毁时也能感知） */
+    private fun notifyStopped() {
+        try {
+            com.xiangqi.assistant.pipeline.AssistantState.capturing = false
+            com.xiangqi.assistant.pipeline.AssistantState.status = "屏幕录制已停止"
+            if (com.xiangqi.assistant.pipeline.AssistantState.monitoring) {
+                com.xiangqi.assistant.pipeline.AssistantPipeline.stopMonitoring()
+            }
+        } catch (_: Throwable) { }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -191,6 +202,7 @@ class ScreenCaptureService : Service() {
         handlerThread = null
         handler = null
         stopForegroundCompat()
+        notifyStopped()
     }
 
     private fun stopForegroundCompat() {
