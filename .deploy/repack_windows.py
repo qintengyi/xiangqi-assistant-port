@@ -3,14 +3,14 @@
 import os
 import zipfile
 
-SRC = r"C:\c\xqwin\publish2"
+SRC = r"C:\c\xqwin\publish3"
 DIST_DIR = r"C:\Users\Administrator\Desktop\象棋移植\dist\windows"
 ZIP_PATH = os.path.join(DIST_DIR, "XiangqiAssistant-windows-x64.zip")
 UNZIP_DIR = os.path.join(DIST_DIR, "XiangqiAssistant-windows-x64")
 
 README_NAME = "先读我-如何运行.txt"
 README_TEXT = """================================
-  象棋助手 Windows 版 v1.0.1
+  象棋助手 Windows 版 v1.0.2
 ================================
 
 【怎么打开】
@@ -50,8 +50,10 @@ A: 程序必须在最前台；游戏窗口不能最小化。
 【系统要求】
 Windows 10 1809+ / Windows 11，x64
 
-【v1.0.1 更新】
-- 修复启动时提示"应用程序的并行配置不正确"（SxS）的问题
+【v1.0.2 更新】
+- 修复连续监控时高频刷"识别异常: 调用线程无法访问此对象"的跨线程 Bug
+  （后台线程直接读 UI 控件导致；现已改为进入识别前一次性做 UI 状态快照）
+- 修复多轮识别并发竞争（识别耗时超过监控间隔时不再叠加执行）
 """
 
 BAT_NAME = "启动象棋助手.bat"

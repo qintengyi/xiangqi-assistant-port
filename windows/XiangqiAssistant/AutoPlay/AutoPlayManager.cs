@@ -46,16 +46,21 @@ namespace XiangqiAssistant.AutoPlay
         const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
         const int INPUT_MOUSE = 0;
 
-        private bool _enabled;
-        /// <summary>自动下棋总开关（默认关闭）</summary>
+        private volatile bool _enabled;
+        /// <summary>自动下棋总开关（默认关闭，volatile：后台线程与 UI 线程都会读写）</summary>
         public bool Enabled
         {
             get => _enabled;
             set => _enabled = value;
         }
 
-        /// <summary>屏幕棋盘区域（像素坐标）</summary>
-        public Rectangle BoardScreenRect { get; set; }
+        private Rectangle _boardScreenRect;
+        /// <summary>屏幕棋盘区域（像素坐标，后台识别线程写入）</summary>
+        public Rectangle BoardScreenRect
+        {
+            get => _boardScreenRect;
+            set => _boardScreenRect = value;
+        }
 
         /// <summary>执行一步着法：点击 from 交点，再点击 to 交点</summary>
         public void ExecuteMove(UciMove move)

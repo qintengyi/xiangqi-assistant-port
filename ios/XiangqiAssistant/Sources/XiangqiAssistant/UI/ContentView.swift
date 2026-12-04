@@ -5,6 +5,8 @@ struct ContentView: View {
     @StateObject private var vm = ViewModel()
     @State private var showSettings = false
     @State private var showPhotoPicker = false
+    /// PiP displayLayer 的锚点宿主
+    @State private var pipAnchor = UIView()
 
     var body: some View {
         NavigationView {
@@ -20,10 +22,15 @@ struct ContentView: View {
                                 .font(.caption)
                                 .foregroundColor(.red)
                         }
+                        if vm.pipActive {
+                            Label("画中画", systemImage: "pip.fill")
+                                .font(.caption)
+                                .foregroundColor(.blue)
+                        }
                     }
                     .padding(.horizontal)
 
-                    // 预览区（叠加推荐着法箭头）
+                    // 预览区（叠加推荐着法箭头 + PiP 锚点宿主）
                     ZStack {
                         Rectangle().fill(Color.black.opacity(0.8))
                         if let img = vm.previewImage {
@@ -41,6 +48,10 @@ struct ContentView: View {
                         if let arrow = vm.arrow, vm.previewImage != nil {
                             MoveArrowOverlay(arrow: arrow)
                         }
+                        // PiP displayLayer 锚点（不可见，仅承载 AVSampleBufferDisplayLayer）
+                        UIViewAnchor(anchor: pipAnchor)
+                            .frame(width: 1, height: 1)
+                            .position(x: 0, y: 0)
                     }
                     .cornerRadius(12)
 
@@ -103,6 +114,26 @@ struct ContentView: View {
                             if vm.arrow != nil {
                                 Button("清除箭头") { vm.arrow = nil }
                                     .buttonStyle(.bordered)
+                            }
+                        }
+
+                        // 画中画悬浮窗
+                        card("画中画悬浮窗") {
+                            Toggle(vm.pipOn ? "已开启（悬浮在其他App上方）" : "关闭", isOn: Binding(
+                                get: { vm.pipOn },
+                                set: { _ in vm.togglePip(anchorView: pipAnchor) }
+                            ))
+                            if !vm.pipAvailable {
+                                Text("此设备不支持画中画（需 iPhone iOS 16+ 且系统设置允许）")
+                                    .font(.caption2).foregroundColor(.orange)
+                            }
+                            Text("开启后当前画面（含箭头）以系统画中画窗口悬浮显示，切到象棋游戏也能看到推荐着法")
+                                .font(.caption).foregroundColor(.secondary)
+                            Text("流程：识别/导入画面 → 点开关 → 切到象棋游戏 → 箭头悬浮可见")
+                                .font(.caption).foregroundColor(.secondary)
+                            if vm.pipOn {
+                                Text("剪贴板识别新局面后会自动刷新悬浮窗内容")
+                                    .font(.caption2).foregroundColor(.green)
                             }
                         }
 
@@ -229,6 +260,14 @@ struct MoveArrowOverlay: View {
             height: h
         )
     }
+}
+
+/// UIView 桥接：把一个宿主 UIView 嵌入 SwiftUI 层级（用于挂 PiP displayLayer）
+struct UIViewAnchor: UIViewRepresentable {
+    let anchor: UIView
+
+    func makeUIView(context: Context) -> UIView { anchor }
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
 /// 箭头形状（含三角头）

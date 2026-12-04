@@ -28,6 +28,10 @@ final class ViewModel: ObservableObject {
     @Published var appGroupAvailable: Bool = false
     /// 预览图上绘制的推荐箭头（nil 清除）
     @Published var arrow: ArrowInfo?
+    /// 画中画悬浮窗是否开启（系统级窗口，可悬浮在象棋游戏上方显示箭头）
+    @Published var pipOn: Bool = false
+    /// PiP 当前是否实际激活
+    @Published var pipActive: Bool = false
 
     let capture = ScreenCaptureManager()
     private let cloud = CloudEngineClient()
@@ -156,6 +160,7 @@ final class ViewModel: ObservableObject {
                 status = "来源: \(move.source ?? "cloud")"
                 let img = frame
                 arrow = Self.makeArrow(move: move.uci, result: result, image: img)
+                refreshPipIfActive()
                 appendLog("分析完成: \(move.uci) (\(bestMoveCn))")
             } catch {
                 appendLog("分析失败: \(error.localizedDescription)")
@@ -182,6 +187,54 @@ final class ViewModel: ObservableObject {
         return ArrowInfo(fromNorm: pt(mv.from), toNorm: pt(mv.to), label: label, imageSize: size)
     }
 
+    // MARK: - 画中画（PiP）
+
+    /// PiP 是否可用（设备/系统支持）
+    var pipAvailable: Bool { PictureInPictureController.shared.isAvailable }
+
+    /// 开/关画中画悬浮窗。
+    /// 开启时把当前预览图（+箭头）投到系统级 PiP 窗口——悬浮在象棋游戏上方提示行棋。
+    /// 需要一个可见的锚点 view（用于挂 displayLayer）。
+    func togglePip(anchorView: UIView) {
+        if pipOn {
+            PictureInPictureController.shared.stop()
+            pipOn = false
+            pipActive = false
+            appendLog("画中画已关闭")
+        } else {
+            guard let frame = previewImage else {
+                appendLog("画中画需要先有画面：请先识别/导入截图")
+                status = "请先获取画面"
+                return
+            }
+            let pip = PictureInPictureController.shared
+            let arrowTuple = arrow.map { a in
+                (from: a.fromNorm, to: a.toNorm, label: a.label)
+            }
+            pip.start(frame: frame, arrow: arrowTuple, in: anchorView) { [weak self] ok in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if ok {
+                        self.pipOn = true
+                        self.pipActive = true
+                        self.appendLog("画中画已启动：切到象棋游戏后箭头悬浮提示保持可见")
+                    } else {
+                        self.appendLog("画中画启动失败（设备不支持或系统限制）")
+                    }
+                }
+            }
+        }
+    }
+
+    /// PiP 开启时，识别/分析有新结果就刷新悬浮窗内容
+    private func refreshPipIfActive() {
+        guard pipOn, let frame = previewImage else { return }
+        let arrowTuple = arrow.map { a in
+            (from: a.fromNorm, to: a.toNorm, label: a.label)
+        }
+        PictureInPictureController.shared.update(frame: frame, arrow: arrowTuple)
+    }
+
     /// 从相册导入棋局截图识别（App Group 不可用时的可靠降级路径）
     func importImage(_ uiImage: UIImage) {
         Task { @MainActor in
@@ -204,6 +257,7 @@ final class ViewModel: ObservableObject {
                     pv = move.pv?.joined(separator: " ") ?? ""
                     status = "来源: \(move.source ?? "cloud")"
                     arrow = Self.makeArrow(move: move.uci, result: result, image: uiImage)
+                    refreshPipIfActive()
                     appendLog("分析完成: \(move.uci) (\(bestMoveCn))")
                 } catch {
                     appendLog("分析失败: \(error.localizedDescription)")

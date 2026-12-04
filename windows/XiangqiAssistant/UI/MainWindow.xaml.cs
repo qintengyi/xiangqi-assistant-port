@@ -27,6 +27,10 @@ namespace XiangqiAssistant.UI
         private DateTime _lastFrameTime = DateTime.Now;
         private int _frameCount;
         private int _fps;
+        /// <summary>识别防重入门：ONNX 推理可能超过监控 tick 间隔（500ms），
+        /// 并发的 CaptureAndRecognize 会让 _recognizer 内部状态（calibratedRect）
+        /// 与 OrtSession 缓冲产生竞争。</summary>
+        private readonly SemaphoreSlim _recognizeGate = new SemaphoreSlim(1, 1);
 
         private static readonly string AppDir = AppDomain.CurrentDomain.BaseDirectory;
         private static readonly string PoseModel = Path.Combine(AppDir, "Assets", "pose.onnx");
@@ -253,8 +257,16 @@ namespace XiangqiAssistant.UI
                 Dispatcher.Invoke(() => Log("识别器未初始化"));
                 return null;
             }
+            // 防重入：拿不到锁说明上一轮还没识别完，直接跳过本轮
+            if (!await _recognizeGate.WaitAsync(0))
+                return null;
             try
             {
+                // UI 状态快照：必须一次性在 UI 线程读齐，后台线程不得再碰任何控件
+                var (autoPlayOn, movetimeIdx) = Dispatcher.Invoke(() =>
+                    (AutoPlayChk.IsChecked == true, MovetimeCombo.SelectedIndex));
+                int movetime = movetimeIdx switch { 0 => 500, 2 => 2000, 3 => 5000, _ => 1000 };
+
                 var shot = ScreenCapture.CapturePrimaryScreen();
                 _lastScreenshot = shot;
 
@@ -314,11 +326,11 @@ namespace XiangqiAssistant.UI
                 });
 
                 // 自动下棋
-                if (AutoPlayChk.IsChecked == true && result.IsValid && _engine != null)
+                if (autoPlayOn && result.IsValid && _engine != null)
                 {
                     try
                     {
-                        var move = await _engine.AnalyzeAsync(result.BoardState.ToFen(), GetMovetime());
+                        var move = await _engine.AnalyzeAsync(result.BoardState.ToFen(), movetime);
                         Dispatcher.Invoke(() =>
                         {
                             BestMoveUci.Text = move.Uci;
@@ -337,10 +349,15 @@ namespace XiangqiAssistant.UI
                 Dispatcher.Invoke(() => Log($"识别异常: {ex.Message}"));
                 return null;
             }
+            finally
+            {
+                _recognizeGate.Release();
+            }
         }
 
         private int GetMovetime()
         {
+            // 已在 CaptureAndRecognize 内做 UI 快照；此方法仅供 AnalyzeCurrentAsync 等路径使用
             var idx = Dispatcher.Invoke(() => MovetimeCombo.SelectedIndex);
             return idx switch
             {
@@ -384,6 +401,7 @@ namespace XiangqiAssistant.UI
             _engine?.Dispose();
             _autoPlay.Dispose();
             _lastScreenshot?.Dispose();
+            _recognizeGate.Dispose();
             base.OnClosed(e);
         }
     }
