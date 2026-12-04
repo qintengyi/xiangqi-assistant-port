@@ -4,6 +4,39 @@
 
 ---
 
+## 2026-12-05 (第10轮 - Windows 跨线程修复 + iOS PiP 悬浮窗)
+
+### 状态：Windows 监控跨线程异常已修复重打包(v1.0.2)；iOS 新增画中画系统级悬浮窗
+
+**用户反馈（第10轮）**
+- Windows：连续监控高频刷「识别异常: 调用线程无法访问此对象，因为另一个线程拥有该对象」
+- iOS：建议用画中画显示画面（PiP 是系统级窗口，可悬浮在其他 App 上方——绕开 iOS 无法悬浮的限制）
+
+**Windows 跨线程异常修复（v1.0.2）**
+- [x] 根因：`CaptureAndRecognize()` 在 Task.Run 后台线程直接读 UI 控件
+      `AutoPlayChk.IsChecked`（WPF DispatcherObject 跨线程访问抛 InvalidOperationException）
+- [x] 修复：进入识别前用一次 `Dispatcher.Invoke` 做元组快照
+      `var (autoPlayOn, movetimeIdx) = Dispatcher.Invoke(() => (AutoPlayChk.IsChecked == true, MovetimeCombo.SelectedIndex))`
+      后台线程全程不再碰任何控件
+- [x] 顺带修复并发竞争：`SemaphoreSlim(1,1)` 防重入——ONNX 推理可能超过 500ms 监控 tick，
+      并发的 CaptureAndRecognize 会让 _recognizer 内部状态（calibratedRect/OrtSession）竞争
+- [x] AutoPlayManager.Enabled 改 volatile（后台与 UI 线程都读写）
+- [x] 18/18 单测通过；publish3 冒烟测试通过（窗口正常创建 responding=True）
+- [x] 重打包 `dist/windows/XiangqiAssistant-windows-x64.zip` v1.0.2（474 files, 107.3MB）
+
+**iOS 画中画（PiP）悬浮窗（新能力）**
+- [x] 新增 `PictureInPictureController`（AVSampleBufferDisplayLayer + AVPictureInPictureController）：
+      把「预览画面 + 推荐箭头」投到系统级 PiP 窗口，悬浮在象棋游戏上方
+- [x] 箭头直接绘制到帧位图上（UIGraphicsImageRenderer：蓝色箭头 + 白描边 + 黄点 + 中文记谱标签）
+- [x] 静态帧 2 秒周期重投维持 PiP 不超时收起
+- [x] CMSampleBuffer 带 DisplayImmediately 附件（否则显示层拒绝渲染）
+- [x] UIBackgroundModes: "audio picture-in-picture"（后台持续投帧）
+- [x] UI：新增「画中画悬浮窗」卡片开关；识别/剪贴板导入新局面自动刷新 PiP 内容
+- [x] 使用流程：识别/导入画面 → 开 PiP → 切象棋游戏 → 箭头悬浮可见
+- [x] CI 构建中（run 47381982444）
+
+---
+
 ## 2026-12-04 (第9轮 - 三端二次实测反馈修复)
 
 ### 状态：Windows SxS 启动错误已修复并重打包；Android 悬浮窗箭头 + 后台自动下棋已实现；iOS 预览图箭头已实现

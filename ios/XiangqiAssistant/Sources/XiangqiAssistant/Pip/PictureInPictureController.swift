@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import CoreImage
 import CoreVideo
 import UIKit
@@ -118,7 +119,7 @@ final class PictureInPictureController: NSObject {
         guard let buffer = Self.pixelBuffer(from: rendered),
               let sample = Self.sampleBuffer(from: buffer) else { return }
 
-        layer.flushAndRemoveEnqueuedImages(removeDisplayedImage: false)
+        layer.flushAndRemoveEnqueuedImages()
         layer.enqueue(sample)
     }
 
@@ -233,7 +234,7 @@ final class PictureInPictureController: NSObject {
         CMSampleBufferCreateForImageBuffer(
             allocator: kCFAllocatorDefault,
             imageBuffer: pixelBuffer,
-            dataIsReady: true,
+            dataReady: true,
             makeDataReadyCallback: nil,
             refcon: nil,
             formatDescription: fmtDesc,
@@ -241,8 +242,13 @@ final class PictureInPictureController: NSObject {
             sampleBufferOut: &sample)
         guard let sb = sample else { return nil }
         // 附件必须带，否则 PiP/显示层拒绝渲染
-        CMSetAttachment(sb, key: kCMSampleBufferAttachmentKey_DisplayImmediately,
-                       value: kCFBooleanTrue, attachmentMode: kCMAttachmentMode_ShouldPropagate)
+        let attachments = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: true)
+        if let arr = attachments, CFArrayGetCount(arr) > 0 {
+            let dict = unsafeBitCast(CFArrayGetValueAtIndex(arr, 0), to: CFMutableDictionary.self)
+            CFDictionarySetValue(dict,
+                                 Unmanaged.passUnretained(kCMSampleBufferAttachmentKey_DisplayImmediately).toOpaque(),
+                                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+        }
         return sb
     }
 }

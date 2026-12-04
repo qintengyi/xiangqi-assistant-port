@@ -36,6 +36,8 @@ targets:
       - sdk: ReplayKit.framework
       - sdk: CoreImage.framework
       - sdk: PhotosUI.framework
+      - sdk: AVKit.framework
+      - sdk: AVFoundation.framework
       - package: OnnxRuntimeLocal
         product: onnxruntime
       # 嵌入 Broadcast Upload Extension（PlugIns/BroadcastExtension.appex）
