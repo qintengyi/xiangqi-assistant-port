@@ -107,9 +107,15 @@ def http_request(url, data=None, timeout=5, method="GET"):
 
 
 def check_upstream(upstream_url):
-    """健康探测上游 Pikafish 节点。"""
+    """健康探测上游 Pikafish 节点。
+
+    注意：上游引擎池 worker 数有限，`/health` 会排在 `go movetime` 之后再响应。
+    单 worker + 1 秒搜索时，3 秒超时极易误判为故障，进而连续 3 次失败触发熔断，
+    把后续请求全部降级到 chessdb（source=chessdb, depth=0）——这正是曾经的现象。
+    因此超时放宽到 8 秒，且熔断冷却缩短为 10 秒，避免长时间误降级。
+    """
     try:
-        st, body = http_request(upstream_url + "/health", timeout=3)
+        st, body = http_request(upstream_url + "/health", timeout=8)
         ok = st == 200 and '"ok":true' in body
         with UPSTREAM.lock:
             UPSTREAM.last_check = time.time()
@@ -123,10 +129,10 @@ def check_upstream(upstream_url):
                 UPSTREAM.fail += 1
                 UPSTREAM.fail_streak += 1
                 UPSTREAM.success_streak = 0
-                # 连续3次失败，熔断30秒
+                # 连续3次失败，熔断10秒（原 30 秒过长，期间所有请求都走兜底）
                 if UPSTREAM.fail_streak >= 3:
                     UPSTREAM.healthy = False
-                    UPSTREAM.fail_until = time.time() + 30
+                    UPSTREAM.fail_until = time.time() + 10
         return ok
     except Exception:
         with UPSTREAM.lock:
@@ -136,7 +142,7 @@ def check_upstream(upstream_url):
             UPSTREAM.last_check = time.time()
             if UPSTREAM.fail_streak >= 3:
                 UPSTREAM.healthy = False
-                UPSTREAM.fail_until = time.time() + 30
+                UPSTREAM.fail_until = time.time() + 10
         return False
 
 

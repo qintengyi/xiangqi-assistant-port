@@ -34,22 +34,36 @@
 
 ## 三、云引擎
 
-| 节点 | 地址 | 角色 |
-|---|---|---|
-| A（公网） | `http://47.106.203.46:8018` | 公网网关，chessdb.cn 兜底，**始终可用** |
-| B（内网） | `http://192.168.1.9:8017` | Pikafish v1.3.0 主力节点（Docker） |
+| 节点 | 地址 | 引擎 | 状态 |
+|---|---|---|---|
+| **A（公网）** | `http://47.106.203.46:8018` | 源码编译 Pikafish（本机 8019） | ✅ 对外可直连 |
+| B（内网） | `http://192.168.1.9:8017` | Docker Pikafish v1.3.0，2 workers | ✅ 已稳定运行 12 天 |
 
-- 客户端多节点轮询 + 故障转移。
-- A 因 glibc 版本过旧（服务器为 CentOS 7 系）无法运行新版 Pikafish，改做网关+缓存，这是刻意的架构选择，不是缺陷。
-- B 若要公网直连，需在路由器 / Lucky 上把 `8017` 做端口映射（当前未配置）。
+A 服务器的**关键工程事实**（重要，避免后续误判）：
+
+- A 是 Alibaba Cloud Linux 3 / **glibc 2.32**，官方预编译 Pikafish 需要 glibc ≥ 2.33，**无法直接运行**。
+- A 只有 **2 核 1.8GB 内存**，`make -j2` 编译会 OOM（`Killed signal terminated program cc1plus`）。
+- 解决方式：加 2GB swap + `make -j1 build optimize=no` → 编译成功，产出 3.0MB 二进制。
+- 最终架构：A 本机跑 Pikafish（`127.0.0.1:8019`，仅本机可访问）+ 网关（`8018`）代理并做 chessdb 兜底。
+- 此前 A 的网关上游指向 `192.168.1.9:8017`，但 A 在阿里云公网**无法路由到家庭内网**，
+  导致 `upstream_healthy` 长期为 `false`、失败 360+ 次，所有请求实际都走 chessdb 兜底（`depth: 0`）。
+  现已改为本机上游，实测返回真引擎结果。
+
+**实测输出（外网直连 A）**：
+```json
+{"ok": true, "depth": 14, "score_cp": 24,
+ "pv": ["h2e2","h9g7","h0g2","i9h9","i0h0","g6g5","b0c2","h7h3","c3c4","b7e7","a0b0"],
+ "nodes": 19121, "nps": 23289, "bestmove": "h2e2", "ponder": "h9g7",
+ "time_ms": 820, "source": "pikafish"}
+```
 
 健康检查：
 ```bash
 curl http://47.106.203.46:8018/health
-curl -X POST http://47.106.203.46:8018/bestmove \
-  -H 'Content-Type: application/json' \
-  -d '{"fen":"rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w","movetime":1000}'
+# {"ok":true, "upstream_healthy":true, "stats":{"pika_hits":1,...}}
 ```
+
+> 若要把 B 的 Pikafish 也开放到公网，需要在家用路由器 / Lucky 上做 `8017` 端口映射（当前未配置）。
 
 ---
 
@@ -81,12 +95,40 @@ curl -X POST http://47.106.203.46:8018/bestmove \
 
 | 项目 | 结果 |
 |---|---|
+| **规则引擎 × chessdb 权威交叉验证** | **13/13 局面 sound**（8 个着法集完全一致，5 个完全覆盖 chessdb 子集） |
 | Windows 规则引擎单测 | **18/18 通过**（FEN、走法生成、合法性、中文记谱、旋转、时序共识） |
 | Android 规则引擎单测 | **9/9 通过**（GitHub Actions `testDebugUnitTest`） |
 | Android 构建 | **通过**（release + debug APK，run 47183346040） |
-| iOS 构建 | 见 CI（Broadcast Extension + 主 App 联合 archive） |
-| 云引擎 `/bestmove` | **实测通过**，返回 `c3c4` 等合法着法 |
+| iOS 构建 | **通过**（run 47286510329 / 47315987960，unsigned IPA 46MB） |
+| iOS 二进制验证 | 主程序 arm64 + ORT 静态链接（`onnxruntime`×7320）；扩展含 `SampleHandler` |
+| 云引擎 `/bestmove` | **实测通过**，`source: pikafish`、`depth 14`、`nps 23289` |
 | APK 签名校验 | **通过**（apksigner verify，debug 证书） |
+| IPA 结构校验 | 空壳 `onnxruntime.framework` 已剔除（否则重签工具会失败） |
+
+### 规则引擎交叉验证详情
+
+用 chessdb.cn 的 `queryall`（权威云库）对拍 Python 版规则引擎：
+
+```
+[OK  ] initial: 44 moves match chessdb (full set)
+[OK  ] seq_1:   45 moves match chessdb (full set)
+[OK  ] seq_2:   35 moves match chessdb (full set)
+[OK  ] seq_3:   42 moves match chessdb (full set)
+[OK  ] seq_4:   34 moves match chessdb (full set)
+[OK  ] seq_5:   38 moves match chessdb (full set)
+[OK  ] seq_6:   33 moves match chessdb (full set)
+[OK  ] seq_7:   38 moves match chessdb (full set)
+[OK* ] seq_9:   39 legal moves, chessdb partial 18 (all covered)
+[OK* ] seq_10:  32 legal moves, chessdb evaluated subset 4 (all covered)
+[OK* ] midgame: 29 legal moves, chessdb evaluated subset 8 (all covered)
+[OK  ] in_check: 2 moves match chessdb (full set)
+[OK  ] check_with_pieces: 1 moves match chessdb (full set)
+=== 13/13 positions sound ===
+```
+
+> 注意：chessdb `queryall` 对**未收录局面**只返回少量「已评估」着法（4~20 条），
+> 并非合法着法全集。验证必须分层判定（chessdb 子集必须被我方完全覆盖），
+> 直接比较集合会误判为「多出非法着法」。
 
 ---
 
