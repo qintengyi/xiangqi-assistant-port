@@ -245,34 +245,33 @@ final class PictureInPictureController: NSObject {
             sampleTiming: &timing,
             sampleBufferOut: &sample)
         guard let sb = sample else { return nil }
-        // 附件必须带，否则 PiP/显示层拒绝渲染。
-        // kCMSampleBufferAttachmentKey_DisplayImmediately 是 String 常量，CFDictionary 值需 CFBoolean。
-        let attachments = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: true)
-        if let arr = attachments, CFArrayGetCount(arr) > 0 {
-            let dict = unsafeBitCast(CFArrayGetValueAtIndex(arr, 0), to: CFMutableDictionary.self)
-            CFDictionarySetValue(dict,
-                                 kCMSampleBufferAttachmentKey_DisplayImmediately as CFString,
-                                 kCFBooleanTrue)
-        }
+        // 附件必须带，否则 PiP/显示层拒绝渲染（键值 "DisplayImmediately"）
+        CMSetAttachment(sb,
+                        key: "DisplayImmediately" as CFString,
+                        value: kCFBooleanTrue,
+                        attachmentMode: kCMAttachmentMode_ShouldPropagate)
         return sb
     }
 }
 
-// MARK: - AVSampleBufferPlaybackCoordinatorDelegate（PiP ContentSource 必需）
+// MARK: - AVPictureInPictureSampleBufferPlaybackDelegate（PiP ContentSource 必需）
 
-extension PictureInPictureController: AVSampleBufferPlaybackCoordinatorDelegate {
+extension PictureInPictureController: AVPictureInPictureSampleBufferPlaybackDelegate {
 
-    // 静态图像场景不需要复杂时间控制；实现协议要求的两个空实现即可满足
-    // AVPictureInPictureController.ContentSource 的 playbackDelegate 参数。
+    // 静态图像场景：实现协议必需的三个方法，均不需要复杂时间控制
 
-    func playbackCoordinator(_ playbackCoordinator: AVSampleBufferPlaybackCoordinator,
-                             didTranslateTimeRange timeRange: CMTimeRange) {
-        // no-op：静态帧没有时间轴
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    setPlaying playing: Bool) {
+        // 静态帧无播放概念
     }
 
-    func playbackCoordinator(_ playbackCoordinator: AVSampleBufferPlaybackCoordinator,
-                             didUpdatePausedState paused: Bool) {
-        // no-op：PiP 暂停/恢复对静态画面无意义
+    func pictureInPictureControllerTimeRangeDidChange(_ pictureInPictureController: AVPictureInPictureController) {
+        // 静态帧无时间轴
+    }
+
+    func pictureInPictureControllerIsPlaybackPaused(_ pictureInPictureController: AVPictureInPictureController) -> Bool {
+        // 返回 false 表示"正在播放"，PiP 保持活动状态
+        return false
     }
 }
 
