@@ -88,18 +88,20 @@ jobs:
 
           # 写入 entitlements（自签工具如全能签/AltStore 会读取它来申请 App Group 能力）。
           # 注意：只能作为独立文件提供，不能放进 IPA（IPA 根目录只允许 Payload/）。
-          cat > build/entitlements.plist <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>com.apple.security.application-groups</key>
-    <array>
-        <string>group.com.xiangqi.assistant</string>
-    </array>
-</dict>
-</plist>
-PLIST
+          # 用 printf 而非 heredoc：YAML 块标量要求所有行保持缩进，heredoc 内容顶格会破坏语法。
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0">' \
+            '<dict>' \
+            '    <key>com.apple.security.application-groups</key>' \
+            '    <array>' \
+            '        <string>group.com.xiangqi.assistant</string>' \
+            '    </array>' \
+            '</dict>' \
+            '</plist>' \
+            > build/entitlements.plist
+          cat build/entitlements.plist
 
           cd build
           rm -f XiangqiAssistant-unsigned.ipa
