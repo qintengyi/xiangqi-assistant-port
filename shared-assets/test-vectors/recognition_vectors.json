@@ -1,0 +1,102 @@
+{
+  "scenarios": [
+    {
+      "name": "initial_board",
+      "ok": true,
+      "expected": "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR",
+      "got": "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR",
+      "confidence": 0.8476,
+      "was_reversed": false,
+      "rect": [
+        0.0466,
+        0.0128,
+        0.9209,
+        0.9647
+      ]
+    },
+    {
+      "name": "opening_4ply",
+      "ok": true,
+      "expected": "rnbakabr1/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R",
+      "got": "rnbakabr1/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/9/RNBAKAB1R",
+      "confidence": 0.848,
+      "was_reversed": false,
+      "rect": [
+        0.0466,
+        0.0128,
+        0.9209,
+        0.9647
+      ]
+    },
+    {
+      "name": "midgame_double_cannon",
+      "ok": true,
+      "expected": "rnbakab1r/9/1c4nc1/p1p1p3p/6p2/9/P1P1P1P1P/4C4/9/RNBAKABNR",
+      "got": "rnbakab1r/9/1c4nc1/p1p1p3p/6p2/9/P1P1P1P1P/4C4/9/RNBAKABNR",
+      "confidence": 0.8457,
+      "was_reversed": false,
+      "rect": [
+        0.0466,
+        0.0128,
+        0.9209,
+        0.9647
+      ]
+    },
+    {
+      "name": "endgame_sparse",
+      "ok": false,
+      "expected": "3ak3c/9/4r4/9/9/9/2P6/C8/9/R2AK4",
+      "got": "3ak4/9/4r4/9/9/9/2P6/C8/9/R2AK4",
+      "confidence": 0.8047,
+      "was_reversed": false,
+      "rect": [
+        0.0466,
+        0.019,
+        0.9209,
+        0.9581
+      ]
+    },
+    {
+      "name": "phone_screenshot_initial",
+      "ok": true,
+      "expected": "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR",
+      "got": "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR",
+      "confidence": 0.8506,
+      "was_reversed": false,
+      "rect": [
+        0.2018,
+        0.3423,
+        0.6125,
+        0.3544
+      ]
+    },
+    {
+      "name": "phone_screenshot_midgame",
+      "ok": true,
+      "expected": "r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/8R/RNBAKAB2",
+      "got": "r1bakabr1/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C1N2/8R/RNBAKAB2",
+      "confidence": 0.8459,
+      "was_reversed": false,
+      "rect": [
+        0.2038,
+        0.3423,
+        0.6103,
+        0.3544
+      ]
+    },
+    {
+      "name": "reversed_view",
+      "ok": true,
+      "expected": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR",
+      "got": "rnbakab1r/9/1c4nc1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR",
+      "confidence": 0.8513,
+      "was_reversed": true,
+      "rect": [
+        0.0485,
+        0.0208,
+        0.9209,
+        0.9603
+      ]
+    }
+  ]
+}
