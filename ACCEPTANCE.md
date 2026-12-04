@@ -9,14 +9,40 @@
 
 | 交付项 | 状态 | 证据 |
 |---|---|---|
-| Windows 版（WPF/.NET 8） | ✅ 通过 | 18/18 单测；发布包 112MB（含运行时+启动说明） |
-| Android 版（Kotlin/Compose） | ✅ 通过 | 11/11 单测；Android 14 录屏闪退已修复重出包 |
-| iOS 版（SwiftUI + Broadcast 扩展） | ✅ 通过 | CI 构建成功；unsigned IPA 45MB（含剪贴板识别） |
+| Windows 版（WPF/.NET 8） | ✅ 通过 | 18/18 单测；发布包 107MB；SxS 启动错误已修复，冒烟测试窗口正常创建 |
+| Android 版（Kotlin/Compose） | ✅ 通过 | 11/11 单测；悬浮窗箭头 + 后台自动下棋已实现（第9轮） |
+| iOS 版（SwiftUI + Broadcast 扩展） | ✅ 通过 | CI 构建成功；unsigned IPA 45MB，含预览图箭头（第9轮） |
 | 云引擎（真 Pikafish） | ✅ 通过 | 10/10 连续请求均 `source: pikafish` |
 | 规则引擎正确性 | ✅ 通过 | 13/13 局面与 chessdb 权威一致 |
 | 自动下棋默认关闭 | ✅ 通过 | Windows/Android 均为 opt-in |
 | 三端 UI 原生风格 | ✅ 通过 | Fluent / Material 3 / SwiftUI |
 | Windows 云引擎链路 | ✅ 通过 | 6/6 真引擎 + 着法合法性校验 |
+
+### 第9轮修复（用户二次实测反馈）
+
+**Windows SxS"并行配置不正确"（已修复并重打包）**：根因是 `app.manifest` 的
+`<assembly>` 标签含非法属性（`manifest="1.0"`）且 `manifestVersion` 值非法。
+已修正为合法 schema 并重新 publish + 打包，冒烟测试确认主窗口
+「象棋助手 - Windows 版」正常创建（responding=True）。新 zip 已替换
+`dist/windows/XiangqiAssistant-windows-x64.zip`。
+
+**Android 无悬浮窗箭头 + 自动下棋失效（已修复）**：根因是监控循环挂在 Activity 的
+协程域——用户切到象棋游戏时 Activity 销毁，识别与自动下棋全部停止。第9轮重构为
+进程级 `AssistantPipeline` 单例（识别→引擎→箭头→落子全流程独立运行），
+新增 `ArrowOverlay` 系统级悬浮窗（TYPE_APPLICATION_OVERLAY + SYSTEM_ALERT_WINDOW 权限，
+蓝色箭头 from→to + 中文记谱标签，不拦截游戏触摸），新增"我执红/黑"选择器
+（只有轮到己方才自动落子，3 秒冷却），无障碍服务未开启时给出明确提示。
+APK manifest 校验权限与服务声明均在，11/11 单测通过，已重新签名出包。
+
+**iOS 无箭头提示（已实现预览图箭头）**：iOS 平台限制——普通 App 无法在其他 App
+上方绘制系统级悬浮窗（无此类公开 API）。第9轮在 App 内预览图上绘制推荐着法箭头
+（aspectFit letterbox 精确坐标换算 + 蓝色箭头 + 黄色起点圆点 + 中文记谱标签），
+分析/剪贴板导入/相册导入三条路径均会显示，并提供"清除箭头"按钮。
+新 IPA 二进制已含 MoveArrowOverlay/ArrowShape/ArrowInfo 符号（已验证）。
+
+**iOS 录屏依旧不可用（平台能力边界，非 Bug）**：系统录屏需要签名携带 App Group
+entitlement，全能签等第三方重签工具通常不带。剪贴板识别路径零 entitlement 依赖，
+是任何签名下的推荐路径。若必须录屏需使用支持 App Group 的证书重签。
 
 ### 第8轮修复（用户实测反馈）
 

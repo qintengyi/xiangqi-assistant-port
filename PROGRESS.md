@@ -4,6 +4,50 @@
 
 ---
 
+## 2026-12-04 (第9轮 - 三端二次实测反馈修复)
+
+### 状态：Windows SxS 启动错误已修复并重打包；Android 悬浮窗箭头 + 后台自动下棋已实现；iOS 预览图箭头已实现
+
+**用户实测反馈（第9轮）**
+- Windows：启动提示"应用程序的并行配置不正确"（SxS 错误）
+- Android：识别正常，但没有悬浮窗绘制箭头提示行棋，自动下棋也不工作
+- iOS：录屏依旧不可用（重签无 App Group），剪贴板识别可用；同样没有箭头提示
+
+**Windows SxS 修复**
+- [x] 根因：`app.manifest` 的 `<assembly>` 标签带非法属性 `manifest="1.0"` 且 `manifestVersion="1"` 值非法
+- [x] 修正为合法 schema：`manifestVersion="1.0"`，移除非法属性和 DPI windowsSettings 段
+- [x] 重新 publish 到 `C:\c\xqwin\publish2`，二进制校验内嵌 manifest 已是修复版
+- [x] 冒烟测试通过：窗口"象棋助手 - Windows 版"正常创建（hwnd=462946, responding=True, 224MB）
+- [x] 重新打包 `dist/windows/XiangqiAssistant-windows-x64.zip`（474 files, 107.3MB），含先读我 + 启动 bat
+
+**Android 悬浮窗 + 自动下棋修复（根因：监控循环绑定在 Activity 协程域）**
+- [x] 新增 `AssistantPipeline`（进程级单例）：识别→引擎→箭头→自动落子全流程独立运行，
+      用户切到象棋游戏导致 Activity 销毁后管线照常工作
+- [x] 新增 `AssistantState`：Compose snapshot 全局状态，Activity 重建不影响后台
+- [x] 新增 `ArrowOverlay`：TYPE_APPLICATION_OVERLAY 系统级悬浮窗，绘制蓝色箭头 from→to +
+      中文记谱标签（如"炮二平五"），FLAG_NOT_TOUCHABLE 不拦截游戏触摸，2.6s 自动隐藏
+- [x] Manifest 新增 `SYSTEM_ALERT_WINDOW` 权限；UI 提供"悬浮窗"权限芯片一键跳转授权
+- [x] 新增"我执红/黑"选择器：通过前后布局差异推断轮次，只有轮到己方才自动落子（3s 冷却）
+- [x] 无障碍服务未连接时明确提示（不再静默失败）；状态芯片实时显示两个权限状态
+- [x] 局面 FEN 引擎结果缓存：同局面不重复请求云端
+- [x] 重新编译 + 签名 + 更新 dist APK（11/11 单测通过，release 115MB / debug 120MB）
+- [x] APK manifest 校验：SYSTEM_ALERT_WINDOW 权限 + mediaProjection 前台服务声明均在
+
+**iOS 预览图箭头**
+- [x] `ArrowInfo`（归一化坐标 + 图片尺寸）+ `MoveArrowOverlay`（aspectFit letterbox 精确换算）
+- [x] `ArrowShape`：蓝色箭头 + 白描边 + 黄色起点圆点 + 中点中文记谱标签
+- [x] 分析/剪贴板导入/相册导入三条路径都会设置箭头；提供"清除箭头"按钮
+- [x] 平台能力边界已在 UI 说明：iOS 普通 App 无法系统级覆盖其他 App 画箭头（无障碍/悬浮窗 API 不存在），
+      只能在本 App 预览图内绘制
+- [x] 推送 CI 重新构建 unsigned IPA（run 47338852861）
+
+**iOS 录屏能力边界（重要说明）**
+- 系统录屏需要签名携带 App Group entitlement；第三方重签（全能签等）通常不带
+- 剪贴板路径零 entitlement 依赖，任何签名可用，是推荐路径
+- 若必须录屏：需要支持 App Group 的签名证书重新签名
+
+---
+
 ## 2026-12-04 (第8轮 - 用户实测三端反馈修复)
 
 ### 状态：Android 闪退已修复；iOS 增加剪贴板识别路径；Windows 增加启动说明
