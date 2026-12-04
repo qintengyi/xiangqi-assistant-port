@@ -9,14 +9,27 @@
 
 | 交付项 | 状态 | 证据 |
 |---|---|---|
-| Windows 版（WPF/.NET 8） | ✅ 通过 | 18/18 单测；发布包 92MB |
-| Android 版（Kotlin/Compose） | ✅ 通过 | 9/9 单测；release APK 已签名可装 |
-| iOS 版（SwiftUI + Broadcast 扩展） | ✅ 通过 | CI 构建成功；unsigned IPA 46MB |
+| Windows 版（WPF/.NET 8） | ✅ 通过 | 18/18 单测；发布包 112MB（含运行时+启动说明） |
+| Android 版（Kotlin/Compose） | ✅ 通过 | 11/11 单测；Android 14 录屏闪退已修复重出包 |
+| iOS 版（SwiftUI + Broadcast 扩展） | ✅ 通过 | CI 构建成功；unsigned IPA 45MB（含剪贴板识别） |
 | 云引擎（真 Pikafish） | ✅ 通过 | 10/10 连续请求均 `source: pikafish` |
 | 规则引擎正确性 | ✅ 通过 | 13/13 局面与 chessdb 权威一致 |
 | 自动下棋默认关闭 | ✅ 通过 | Windows/Android 均为 opt-in |
 | 三端 UI 原生风格 | ✅ 通过 | Fluent / Material 3 / SwiftUI |
 | Windows 云引擎链路 | ✅ 通过 | 6/6 真引擎 + 着法合法性校验 |
+
+### 第8轮修复（用户实测反馈）
+
+**Android 录屏闪退（已修复）**：Android 14 要求 MediaProjection 必须由前台服务持有、
+且 createVirtualDisplay 前必须注册 Callback。已重写为 `ScreenCaptureService` 前台服务，
+APK 内 manifest 验证 `foregroundServiceType=0x20` 生效，11/11 测试通过后重签名出包。
+
+**iOS 无法屏幕共享（已绕过）**：未签名 IPA 被第三方证书重签后 App Group 丢失，
+Broadcast Extension 无法写入共享容器。新增「从剪贴板识别」路径（零 entitlement 依赖）：
+切到象棋 App → 电源键+音量上截图 → 切回 → 点「从剪贴板识别」。新 IPA 二进制已含该功能。
+
+**Windows 打开方式（已说明）**：包内新增 `先读我-如何运行.txt` 与
+`启动象棋助手.bat`，双击任一即可运行（自带 .NET 运行时，无需安装）。
 
 ---
 

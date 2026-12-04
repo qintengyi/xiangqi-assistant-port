@@ -4,6 +4,52 @@
 
 ---
 
+## 2026-12-04 (第8轮 - 用户实测三端反馈修复)
+
+### 状态：Android 闪退已修复；iOS 增加剪贴板识别路径；Windows 增加启动说明
+
+**用户实测反馈**
+- Android：开始屏幕分享后马上闪退
+- iOS：无法正常屏幕共享/直播
+- Windows：不知道怎么打开，未测试
+
+**Android 闪退根因与修复（已重新出包）**
+- [x] 根因：Android 14(API 34) 起 MediaProjection 有两条硬性规定：
+  1. 必须由**前台服务**持有（manifest 声明 `foregroundServiceType="mediaProjection"`）
+  2. 必须在 `createVirtualDisplay` **之前**注册 `MediaProjection.Callback`
+  旧代码在 Activity 里直接 `createVirtualDisplay`，在 Android 14 上抛 SecurityException 闪退
+- [x] 修复：重写为 `ScreenCaptureService`（前台服务）：
+  - `startForeground(type=FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)`
+  - 先 `registerCallback` 再 `createVirtualDisplay`
+  - MediaProjection 被系统回收时自动释放（onStop 回调）
+  - 新增 `POST_NOTIFICATIONS` 权限（Android 13+ 前台服务通知）
+  - `grabFrame()` 做 drain：丢弃积压帧只留最新，解决"识别一次拿不到图"
+  - `onDestroy` 不再停止采集——用户切到象棋游戏时 Activity 销毁会误杀录屏
+- [x] APK 内 manifest 验证：`foregroundServiceType=0x20`（mediaProjection）已生效
+- [x] release + debug APK 已重签名并更新到 `dist/android/`
+- [x] 单元测试 11/11 通过（在 ASCII 路径 `C:\xqbuild2` 下构建）
+- [x] 编译坑：本地路径含中文（象棋移植）导致 Gradle test worker ClassNotFoundException → 复制到 `C:\xqbuild2` 纯 ASCII 路径构建
+
+**iOS 屏幕共享根因与修复（CI 已重建）**
+- [x] 根因：未签名 IPA 经第三方证书（全能签等）重签后，Broadcast Extension 的
+  App Group entitlement 丢失 → 扩展无法被系统枚举或无法写入共享容器 →
+  "无法正常屏幕共享/直播"
+- [x] 修复 A：新增「从剪贴板识别」按钮（`importFromPasteboard`）——
+  剪贴板不需要任何 entitlement，任何签名方式下都可用。
+  推荐流程：切到象棋 App → 电源键+音量上截图 → 切回 → 点「从剪贴板识别」
+- [x] 修复 B：`currentFrame()` 删除"截本 App 自己窗口"的错误降级——
+  跨 App 场景下截自己 App 的画面毫无意义，只会拿到自家 UI
+- [x] UI 提示更新：App Group 不可用时显示剪贴板推荐流程
+- [x] CI 构建 `47325322345` 成功，新 IPA 含剪贴板功能
+
+**Windows 打开方式（已更新包）**
+- [x] zip 内新增 `先读我-如何运行.txt`（说明双击 exe、框选棋盘、分析、自动下棋开关）
+- [x] zip 内新增 `启动象棋助手.bat`（一键启动）
+- [x] Python zipfile 重新打包，确保中文文件名在 zip 里正确（PowerShell
+  Compress-Archive 会把中文文件名转成乱码）
+
+---
+
 ## 2026-12-04 (第7轮 - 云引擎熔断根因修复 + 三端来源标注)
 
 ### 状态：全部完成，云引擎 10/10 真皮卡鱼
