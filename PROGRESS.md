@@ -4,6 +4,53 @@
 
 ---
 
+## 2026-12-04 (第6轮 - 云引擎真引擎化 + iOS 产物净化)
+
+### 状态：三端构建全部通过；云引擎已跑真皮卡鱼
+
+**云引擎重大修复（此前是假连接）**
+- [x] 发现关键缺陷：公网 `/health` 显示 `upstream_healthy: false`、`fail_streak: 365`、`pika_hits: 0`
+      → 所有请求都走 chessdb 兜底（`depth: 0`），**根本没有用到皮卡鱼**
+- [x] 根因：A 在阿里云公网，无法路由到用户家里的 `192.168.1.9:8017`
+- [x] 解决：在 A 上**从源码编译 Pikafish**
+  - A 是 Alibaba Cloud Linux 3 / glibc 2.32（官方二进制要 ≥2.33，无法运行）
+  - `yum install gcc gcc-c++` → 下载源码 → `make -j1 build optimize=no`
+  - 前两次失败：`Killed signal terminated program cc1plus`（1.8GB 内存 OOM）
+  - 加 2GB swap + `-j1` + `optimize=no` 后编译成功（3.0MB 二进制）
+- [x] 部署 `xiangqi-pikafish.service`，监听 `8019`，`--workers 1 --threads 1 --hash 64`
+- [x] 修复 Python 3.6 兼容：`text=True` → `universal_newlines=True`
+- [x] iptables 限制 8019 仅本机可访问（不暴露公网）
+- [x] 网关上游从 `http://192.168.1.9:8017` 改为 `http://127.0.0.1:8019`
+- [x] **验证通过**（外网实测）：
+  ```json
+  {"depth": 13, "score_cp": 23, "bestmove": "h2e2",
+   "nodes": 22931, "nps": 22659, "source": "pikafish"}
+  ```
+  `upstream_healthy: true`、`pika_hits: 1`
+
+**iOS 产物净化**
+- [x] 发现 `Frameworks/onnxruntime.framework/onnxruntime` 只有 33KB
+  - 解析 fat binary：单 arch arm64，仅 `__TEXT/__text` + libSystem 引用，**空壳**
+  - 真实 ORT 已**静态链接**进主可执行文件（24.7MB，含 `onnxruntime` 字符串 7320 次、`TensorProto` 169 次）
+  - 空壳 framework 会导致第三方重签工具签名校验失败
+- [x] workflow 打包前自动检测并移除该空壳（阈值 1MB）
+- [x] entitlements.plist 作为独立 artifact 输出（不能放进 IPA，IPA 根目录只允许 Payload/）
+- [x] 修复 YAML heredoc 问题：内容顶格会破坏块标量 → 改用 `printf`
+
+**规则引擎权威验证**
+- [x] 修复 `validate_rules.py` 判定逻辑：chessdb `queryall` 对未收录局面只返回**已评估的部分着法**
+- [x] 分层判定后 **13/13 局面 sound**：
+  - 8 个局面与 chessdb 着法集**完全一致**（initial 44、seq_1 45、seq_3 42 等）
+  - 5 个局面 chessdb 只给部分结果，我方完整覆盖（seq_9 39着法/cdb 18、seq_10 32/cdb 4、midgame 29/cdb 8）
+
+**iOS 构建**
+- [x] run 47286510329 **首次成功**，产出 46MB unsigned IPA
+- [x] 结构验证：主 App + `PlugIns/BroadcastExtension.appex` + 2 个 .onnx 模型 + 开局库
+
+**下一步**：等 run 47315987960（含空壳移除），下载净化后的 IPA。
+
+---
+
 ## 2026-12-04 (第5轮 - Android 通过 + iOS 扩展补全)
 
 ### 状态：Android 交付完成；iOS 跨 App 取帧补全（待 CI 验证）

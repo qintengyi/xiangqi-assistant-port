@@ -81,6 +81,11 @@ jobs:
               echo "Keeping real ORT framework ($ORT_SIZE bytes)"
             fi
           fi
+          # 若 Frameworks 目录已空则一并删除，避免重签工具误判
+          if [ -d "$APP/Frameworks" ] && [ -z "$(ls -A "$APP/Frameworks")" ]; then
+            echo "Frameworks dir is empty -> removing"
+            rmdir "$APP/Frameworks"
+          fi
 
           rm -rf build/Payload
           mkdir -p build/Payload
