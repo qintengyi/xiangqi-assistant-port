@@ -258,20 +258,33 @@ final class PictureInPictureController: NSObject {
 
 extension PictureInPictureController: AVPictureInPictureSampleBufferPlaybackDelegate {
 
-    // 静态图像场景：实现协议必需的三个方法，均不需要复杂时间控制
+    // 静态图像场景：实现协议全部必需方法，均不需要复杂时间控制
 
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
                                     setPlaying playing: Bool) {
         // 静态帧无播放概念
     }
 
-    func pictureInPictureControllerTimeRangeDidChange(_ pictureInPictureController: AVPictureInPictureController) {
-        // 静态帧无时间轴
+    func pictureInPictureControllerTimeRangeForPlayback(_ pictureInPictureController: AVPictureInPictureController) -> CMTimeRange {
+        // 返回一个有效的零长度时间范围（静态画面）
+        return CMTimeRange(start: .zero, duration: .positiveInfinity)
     }
 
     func pictureInPictureControllerIsPlaybackPaused(_ pictureInPictureController: AVPictureInPictureController) -> Bool {
         // 返回 false 表示"正在播放"，PiP 保持活动状态
         return false
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    didTransitionToRenderSize newRenderSize: CMVideoDimensions) {
+        // 静态画面无需响应渲染尺寸变化
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    skipByInterval skipInterval: CMTime,
+                                    completion completionHandler: @escaping () -> Void) {
+        // 静态画面无快进/快退
+        completionHandler()
     }
 }
 
