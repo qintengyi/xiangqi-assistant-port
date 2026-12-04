@@ -65,19 +65,56 @@ jobs:
           fi
           echo "APP=$APP"
           ls -la "$APP" || { echo "App bundle missing"; exit 1; }
+
+          # ONNX Runtime 是静态链接进主可执行文件的（binaryTarget 提供的是 .a）。
+          # SPM 仍会在 Frameworks/ 生成一个空的 onnxruntime.framework 占位（约 33KB，
+          # 只含 __TEXT/__text 和 libSystem 引用）。这个空 framework 会让
+          # 第三方重签工具在签名校验时失败，因此打包前必须移除。
+          FW="$APP/Frameworks/onnxruntime.framework"
+          if [ -d "$FW" ]; then
+            ORT_SIZE=$(stat -f%z "$FW/onnxruntime" 2>/dev/null || echo 0)
+            echo "onnxruntime.framework binary size: $ORT_SIZE bytes"
+            if [ "$ORT_SIZE" -lt 1000000 ]; then
+              echo "Detected empty ORT framework stub -> removing (ORT is statically linked)"
+              rm -rf "$FW"
+            else
+              echo "Keeping real ORT framework ($ORT_SIZE bytes)"
+            fi
+          fi
+
           rm -rf build/Payload
           mkdir -p build/Payload
           cp -R "$APP" build/Payload/
+
+          # 写入 entitlements（自签工具如全能签/AltStore 会读取它来申请 App Group 能力）。
+          # 注意：只能作为独立文件提供，不能放进 IPA（IPA 根目录只允许 Payload/）。
+          cat > build/entitlements.plist <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.xiangqi.assistant</string>
+    </array>
+</dict>
+</plist>
+PLIST
+
           cd build
           rm -f XiangqiAssistant-unsigned.ipa
           zip -qry XiangqiAssistant-unsigned.ipa Payload
-          ls -la XiangqiAssistant-unsigned.ipa
+          ls -la XiangqiAssistant-unsigned.ipa entitlements.plist
+          echo "--- verify no empty framework remains ---"
+          unzip -l XiangqiAssistant-unsigned.ipa | grep -i "Frameworks/" || echo "(no Frameworks dir — ORT statically linked)"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: XiangqiAssistant-unsigned-ipa
-          path: ios/XiangqiAssistant/build/XiangqiAssistant-unsigned.ipa
+          path: |
+            ios/XiangqiAssistant/build/XiangqiAssistant-unsigned.ipa
+            ios/XiangqiAssistant/build/entitlements.plist
           if-no-files-found: warn
           retention-days: 30
 
