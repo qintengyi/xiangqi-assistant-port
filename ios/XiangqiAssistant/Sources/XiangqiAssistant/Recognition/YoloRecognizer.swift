@@ -20,10 +20,6 @@ final class YoloRecognizer {
         let rect: CGRect
     }
 
-    /// perform() 同步完成前的结果容器（board/piece 两次调用串行复用）
-    private final class DetBox { var dets: [Det] = [] }
-    private let box = DetBox()
-
     private let boardRequest: VNCoreMLRequest
     private let pieceRequest: VNCoreMLRequest
 
@@ -33,19 +29,15 @@ final class YoloRecognizer {
         do {
             let boardModel = try MLModel(contentsOf: boardModelURL)
             let pieceModel = try MLModel(contentsOf: pieceModelURL)
-            boardRequest = VNCoreMLRequest(model: try VNCoreMLModel(for: boardModel)) { [weak self] req, _ in
-                self?.box.dets = Self.parse(req)
-            }
-            pieceRequest = VNCoreMLRequest(model: try VNCoreMLModel(for: pieceModel)) { [weak self] req, _ in
-                self?.box.dets = Self.parse(req)
-            }
+            boardRequest = try VNCoreMLRequest(model: VNCoreMLModel(for: boardModel))
+            pieceRequest = try VNCoreMLRequest(model: VNCoreMLModel(for: pieceModel))
         } catch {
             NSLog("[YoloRecognizer] init failed: \(error)")
             return nil
         }
     }
 
-    /// VNRecognizedObjectObservation → Det（Vision 坐标原点左下，翻转为 top-down）
+    /// perform() 同步完成后从 request.results 解析（Vision 坐标原点左下，翻转为 top-down）
     private static func parse(_ req: VNRequest) -> [Det] {
         guard let observations = req.results as? [VNRecognizedObjectObservation] else { return [] }
         var out: [Det] = []
@@ -152,10 +144,10 @@ final class YoloRecognizer {
         let side = 640
         guard let square = letterbox(image, size: side) else { return nil }
 
-        box.dets = []
         let handler = VNImageRequestHandler(cgImage: square, options: [:])
         do { try handler.perform([request]) } catch { return nil }
-        let squareDets = box.dets
+        // perform() 同步完成后 results 已填充（无需 completion handler）
+        let squareDets = Self.parse(request)
         guard !squareDets.isEmpty else { return nil }
 
         // 方形画布坐标 → 原图像素坐标（撤销 letterbox）
