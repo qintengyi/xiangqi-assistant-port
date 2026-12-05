@@ -35,3 +35,5 @@ windows/Pikafish/
 # 日志
 *.log
 _src.tar.gz
+
+reference-analysis/
