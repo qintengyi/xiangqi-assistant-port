@@ -30,6 +30,8 @@ targets:
       - path: Sources/Shared/BroadcastWriter.swift
       - path: Resources/Models
         buildPhase: resources
+      - path: Resources/Yolo
+        buildPhase: resources
       - path: Resources/OpeningBook
         buildPhase: resources
     dependencies:

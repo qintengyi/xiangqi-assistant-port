@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SinfPaths</key>
+	<array>
+		<string>SC_Info/Chess.sinf</string>
+	</array>
+	<key>SinfReplicationPaths</key>
+	<array>
+		<string>Frameworks/AAChartKit.framework/SC_Info/AAChartKit.sinf</string>
+		<string>Frameworks/FMDB.framework/SC_Info/FMDB.sinf</string>
+		<string>Frameworks/LTMorphingLabel.framework/SC_Info/LTMorphingLabel.sinf</string>
+		<string>Frameworks/MJExtension.framework/SC_Info/MJExtension.sinf</string>
+		<string>Frameworks/Masonry.framework/SC_Info/Masonry.sinf</string>
+		<string>Frameworks/SVProgressHUD.framework/SC_Info/SVProgressHUD.sinf</string>
+		<string>Frameworks/SwiftyStoreKit.framework/SC_Info/SwiftyStoreKit.sinf</string>
+		<string>PlugIns/ScreenShare.appex/SC_Info/ScreenShare.sinf</string>
+		<string>SC_Info/Chess.sinf</string>
+	</array>
+</dict>
+</plist>

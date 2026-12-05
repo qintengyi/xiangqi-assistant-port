@@ -1,0 +1,42 @@
+
+/* Class = "UILabel"; text = "正在查询会员状态"; ObjectID = "3cR-yS-QGc"; */
+"3cR-yS-QGc.text" = "Checking Membership Status";
+
+/* Class = "UILabel"; text = "提升棋艺的好帮手"; ObjectID = "MBM-98-G8n"; */
+"MBM-98-G8n.text" = "Improve Your XiangQi Skills";
+
+/* Class = "UILabel"; text = "浮窗样式"; ObjectID = "P1b-I5-zPR"; */
+"P1b-I5-zPR.text" = "Tip Style";
+
+/* Class = "UIButton"; normalTitle = "使用帮助"; ObjectID = "PL3-MO-lKk"; */
+"PL3-MO-lKk.normalTitle" = "Pikafish Chess";
+
+/* Class = "UILabel"; text = "学练提升"; ObjectID = "RRQ-2A-JOS"; */
+"RRQ-2A-JOS.text" = "";
+
+/* Class = "UILabel"; text = "开"; ObjectID = "Y5P-hH-ZQa"; */
+"Y5P-hH-ZQa.text" = "On";
+
+/* Class = "UILabel"; text = "象 棋 智 囊"; ObjectID = "bwE-ah-EJ0"; */
+"bwE-ah-EJ0.text" = "XiangQi AI";
+
+/* Class = "UIButton"; normalTitle = "启动"; ObjectID = "cUn-Uw-QDj"; */
+"cUn-Uw-QDj.normalTitle" = "Start";
+
+/* Class = "UILabel"; text = "小棋盘+文字"; ObjectID = "cZ4-6o-9A4"; */
+"cZ4-6o-9A4.text" = "Small Board & Text";
+
+/* Class = "UILabel"; text = "更多设置"; ObjectID = "eSK-Jz-OSu"; */
+"eSK-Jz-OSu.text" = "More Settings";
+
+/* Class = "UILabel"; text = "配置引擎"; ObjectID = "gky-UQ-2Kb"; */
+"gky-UQ-2Kb.text" = "Engine Setup";
+
+/* Class = "UILabel"; text = "语音提示"; ObjectID = "iyN-bX-QVG"; */
+"iyN-bX-QVG.text" = "Voice Prompt";
+
+/* Class = "UILabel"; text = "1秒"; ObjectID = "jHh-py-U9F"; */
+"jHh-py-U9F.text" = "1s";
+
+/* Class = "UILabel"; text = "对局推演"; ObjectID = "xPX-zk-tOW"; */
+"xPX-zk-tOW.text" = "Training & Analysis";

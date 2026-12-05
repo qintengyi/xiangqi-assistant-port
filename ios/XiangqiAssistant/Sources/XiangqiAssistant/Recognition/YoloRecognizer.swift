@@ -7,13 +7,9 @@ import Vision
 /// - 阶段1 BoardDetector：定位棋盘（优先 'bd' 类；否则取棋子框并集 + 6% padding）
 /// - 阶段2 PieceDetector：棋子框 + 类别 → 9×10 交叉点网格 → BoardState
 ///
-/// 类名约定（b*/r* = 黑/红）：
-/// c=车 h=马 e=象 g=士 k=将 p=炮 s=兵；'dk'/'dt' 忽略，'bd' 为棋盘类。
-///
-/// 与原 App 一致通过 Vision 框架调用（VNCoreMLModel + NMS pipeline 输出
-/// confidence/coordinates），检测结果为 VNRecognizedObjectObservation。
-/// 预处理按 Ultralytics letterbox（等比缩放居中、114 灰填充），
-/// 避免非方形截图被拉伸变形。
+/// 类名约定（b*/r* = 黑/红）：c=车 h=马 e=象 g=士 k=将 p=炮 s=兵；dk/dt 忽略，bd 为棋盘类。
+/// 通过 Vision 框架调用（VNCoreMLModel + NMS pipeline 输出 confidence/coordinates），
+/// 预处理按 Ultralytics letterbox（等比缩放居中、114 灰填充）。
 final class YoloRecognizer {
 
     // MARK: - 中间检测结果（原图像素坐标，top-down）
@@ -24,6 +20,10 @@ final class YoloRecognizer {
         let rect: CGRect
     }
 
+    /// perform() 同步完成前的结果容器（board/piece 两次调用串行复用）
+    private final class DetBox { var dets: [Det] = [] }
+    private let box = DetBox()
+
     private let boardRequest: VNCoreMLRequest
     private let pieceRequest: VNCoreMLRequest
 
@@ -33,22 +33,37 @@ final class YoloRecognizer {
         do {
             let boardModel = try MLModel(contentsOf: boardModelURL)
             let pieceModel = try MLModel(contentsOf: pieceModelURL)
-            boardRequest = VNCoreMLRequest(model: try VNCoreMLModel(for: boardModel))
-            pieceRequest = VNCoreMLRequest(model: try VNCoreMLModel(for: pieceModel))
+            boardRequest = VNCoreMLRequest(model: try VNCoreMLModel(for: boardModel)) { [weak self] req, _ in
+                self?.box.dets = Self.parse(req)
+            }
+            pieceRequest = VNCoreMLRequest(model: try VNCoreMLModel(for: pieceModel)) { [weak self] req, _ in
+                self?.box.dets = Self.parse(req)
+            }
         } catch {
             NSLog("[YoloRecognizer] init failed: \(error)")
             return nil
         }
     }
 
+    /// VNRecognizedObjectObservation → Det（Vision 坐标原点左下，翻转为 top-down）
+    private static func parse(_ req: VNRequest) -> [Det] {
+        guard let observations = req.results as? [VNRecognizedObjectObservation] else { return [] }
+        var out: [Det] = []
+        for obs in observations {
+            guard let top = obs.labels.first else { continue }
+            let bb = obs.boundingBox
+            let topDown = CGRect(x: bb.origin.x, y: 1 - bb.maxY, width: bb.width, height: bb.height)
+            out.append(Det(label: top.identifier, conf: Float(top.confidence), rect: topDown))
+        }
+        return out
+    }
+
     // MARK: - Recognize
 
     func recognize(image: CGImage) -> BoardRecognizer.Result? {
-        // 阶段1：棋盘定位
         guard let boardDets = detect(request: boardRequest, on: image) else { return nil }
         guard let boardRect = boardRect(from: boardDets, in: image) else { return nil }
 
-        // 阶段2：裁剪棋盘 → 棋子识别
         guard let crop = image.cropping(to: boardRect) else { return nil }
         guard let pieceDets = detect(request: pieceRequest, on: crop) else { return nil }
 
@@ -112,7 +127,7 @@ final class YoloRecognizer {
         guard label.count >= 2 else { return nil }
         let sideChar = label.first!
         let kindChar = String(label.dropFirst())
-        let side: Side?
+        let side: PieceSide?
         switch sideChar {
         case "r": side = .red
         case "b": side = .black
@@ -137,26 +152,10 @@ final class YoloRecognizer {
         let side = 640
         guard let square = letterbox(image, size: side) else { return nil }
 
-        var squareDets: [Det] = []
-        let done = DispatchSemaphore(value: 0)
-        request.completionHandler = { req, _ in
-            if let observations = req.results as? [VNRecognizedObjectObservation] {
-                for obs in observations {
-                    guard let top = obs.labels.first else { continue }
-                    // Vision 坐标原点在左下：翻转为 top-down
-                    let bb = obs.boundingBox
-                    let topDown = CGRect(x: bb.origin.x, y: 1 - bb.maxY,
-                                         width: bb.width, height: bb.height)
-                    squareDets.append(Det(label: top.identifier,
-                                          conf: Float(top.confidence),
-                                          rect: topDown))
-                }
-            }
-            done.signal()
-        }
+        box.dets = []
         let handler = VNImageRequestHandler(cgImage: square, options: [:])
         do { try handler.perform([request]) } catch { return nil }
-        _ = done.wait(timeout: .now() + 10)
+        let squareDets = box.dets
         guard !squareDets.isEmpty else { return nil }
 
         // 方形画布坐标 → 原图像素坐标（撤销 letterbox）

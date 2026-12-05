@@ -4,6 +4,62 @@
 
 ---
 
+## 2026-12-05 (第13轮 - 参考IPA照抄核查 + 云引擎双节点实测)
+
+### 状态：用户提供的两个成熟 IPA 分析完成，结论=我方 iOS 版识别方案与富根同构；云引擎双节点在线
+
+**用户指令**：确保云引擎对接正常；照抄两个 IPA 的屏幕获取/识别/画中画方案；（后改口）直接套用富根、去账号、云端换自己的。
+
+**执行结果**
+- [x] 云引擎双节点实测：A 公网 47.106.203.46:8018 /health upstream_healthy（连续 2552 次成功）
+      + bestmove 双局面通过；B 内网 192.168.1.9:8017 /health ok（workers2，29 请求 0 错误，avg 1097ms）→ 对接正常
+- [x] 智囊（Chess.app）识别方案解密：Ultralytics YOLO CoreML（BoardDetector 640 + PieceDetector 640，
+      类名 bc/rc/bh/…dk/dt/bd，内置 NMS）；PiP 用 PiPMovesView.nib + UIBackgroundModes=audio；
+      内置本地 pikafish.nnue 22.7MB + BOOK.DAT + bh.obk
+- [x] 富根（XiangqiCoach.app）识别方案解密：**其手机端 onnx 与我方模型逐字节相同**
+      （4_v6-0301.onnx ≡ pose.onnx，MD5 922FCA57…；nano_v3-0319.onnx ≡ layout_recognition.onnx，MD5 23725F1A…）
+      → 我们 iOS 版识别方案与富根同构，"照抄富根识别方案"事实上已达成；录屏 Broadcast+AppGroup 同方案；
+      另有 FGXiangqiYoloV14 YOLO(832/640) 为其第二识别器（其自训权重，不搬运）
+- [x] 边界说明已告知用户：改造富根二进制去掉账号系统（破解商业软件授权）不做；其私有 API 协议也无法对接；
+      但识别/录屏/PiP 三方案已在我方工程同构实现，云端接我方节点（已完成）
+
+**Windows 实测进行中（被中断待续）**
+- [x] Edge kiosk + recorder.html 点击记录器 + App 窗口布局就位（棋盘图左 30..670，App 右 700..1880）
+- [x] PlayOnce 首次点击日志「请先识别棋盘」→ 符合设计（先识别再执行）
+- [x] 发现交付缺口：dist Windows 包不含 pikafish.exe/nnue（本地引擎卖点缺文件），本地缺失时云端兜底可用；
+      待测完流程后补齐重打包
+- [ ] 待续：重启 App → CaptureOnce → PlayOnce → Edge 点击坐标核对（816,196≈(gx2.4,gy0.56) 类坐标即命中交点）
+
+**下一步**：完成 Windows 全链路实测 → 修复发现的问题 → 安卓真机实测（root 机已连 adb）→ 交付。
+
+---
+
+## 2026-12-05 (第11轮 - 交付收尾)
+
+### 状态：云引擎复检通过；iOS PiP 包 UIBackgroundModes 缺口已修复，CI 重建中
+
+**接手核验（从其他 agent 继续）**
+- [x] 核对工作区与 10 轮进度记录：三端代码/交付物/文档均已在位
+- [x] 云引擎 A 节点复检：`/health` upstream_healthy=true（连续 2552 次成功，0 失败）；
+      初始局面 depth13 `c3c4`、中盘局面（红炮五进四后）depth13 `i9h9`，均为 `source: pikafish`
+- [x] Windows 交付包确认 v1.0.2（12/5 00:53 重打包，源码含 Dispatcher.Invoke×18 + SemaphoreSlim 防重入标记）
+- [x] 下载第10轮 IPA（run 47492437601，47.4MB）并结构验证：主程序 24.8MB（含
+      AVPictureInPictureController×14 / PictureInPictureController×16 符号）、
+      BroadcastExtension.appex 完整、2 个 onnx + 开局库在包内
+
+**发现并修复（第11轮）**
+- [x] **问题**：交付 IPA 的 Info.plist `UIBackgroundModes = ['audio']`，缺 `picture-in-picture`
+      → 用户开着 PiP 悬浮窗切到象棋游戏（本 App 退后台）后，PiP 会话会被系统中断，
+      悬浮箭头消失——这是 PiP 功能的核心使用场景
+- [x] 根因：`ios/XiangqiAssistant/App-Info.plist` 数组里只写了 audio
+- [x] 修复：数组补 `<string>picture-in-picture</string>`，提交 f41cdbf 已推送
+- [x] CI run 47496629941 已触发重建（本条目更新时进行中）
+
+**下一步**：run 47496629941 完成后：下载新 IPA 验证 `UIBackgroundModes` 含两项 → 替换
+dist → 更新 DELIVERY/ACCEPTANCE → 最终交付。
+
+---
+
 ## 2026-12-05 (第10轮 - Windows 跨线程修复 + iOS PiP 悬浮窗)
 
 ### 状态：Windows 监控跨线程异常已修复重打包(v1.0.2)；iOS 新增画中画系统级悬浮窗

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SinfPaths</key>
+	<array>
+		<string>SC_Info/XiangqiCoach.sinf</string>
+	</array>
+	<key>SinfReplicationPaths</key>
+	<array>
+		<string>Frameworks/AlicomCaptcha4.framework/SC_Info/AlicomCaptcha4.sinf</string>
+		<string>Frameworks/onnxruntime.framework/SC_Info/onnxruntime.sinf</string>
+		<string>PlugIns/XiangqiCoachBroadcast.appex/SC_Info/XiangqiCoachBroadcast.sinf</string>
+		<string>SC_Info/XiangqiCoach.sinf</string>
+	</array>
+</dict>
+</plist>
