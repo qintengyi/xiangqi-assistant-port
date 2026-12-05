@@ -32,10 +32,14 @@ final class ViewModel: ObservableObject {
     @Published var pipOn: Bool = false
     /// PiP 当前是否实际激活
     @Published var pipActive: Bool = false
+    /// 识别引擎选择：false=富根同款 ONNX（默认，与其手机版模型逐字节相同）
+    /// true=智囊同款 YOLO CoreML 两阶段（BoardDetector+PieceDetector）
+    @Published var useYolo: Bool = false
 
     let capture = ScreenCaptureManager()
     private let cloud = CloudEngineClient()
     private var recognizer: BoardRecognizer?
+    private var yoloRecognizer: YoloRecognizer?
     private var monitorTask: Task<Void, Never>?
     private var rootVC: UIViewController? {
         UIApplication.shared.connectedScenes
@@ -60,13 +64,33 @@ final class ViewModel: ObservableObject {
     }
 
     private func loadModels() {
-        guard let poseURL = Bundle.main.url(forResource: "pose", withExtension: "onnx"),
-              let layoutURL = Bundle.main.url(forResource: "layout_recognition", withExtension: "onnx") else {
+        if let poseURL = Bundle.main.url(forResource: "pose", withExtension: "onnx"),
+              let layoutURL = Bundle.main.url(forResource: "layout_recognition", withExtension: "onnx") {
+            recognizer = BoardRecognizer(poseModelURL: poseURL, layoutModelURL: layoutURL)
+            appendLog("ONNX 模型已加载（富根同款）")
+        } else {
             appendLog("ONNX 模型未找到")
-            return
         }
-        recognizer = BoardRecognizer(poseModelURL: poseURL, layoutModelURL: layoutURL)
-        appendLog("ONNX 模型已加载")
+        // 智囊同款 YOLO CoreML 两阶段识别器
+        if let boardURL = Bundle.main.url(forResource: "BoardDetector", withExtension: "mlmodelc"),
+           let pieceURL = Bundle.main.url(forResource: "PieceDetector", withExtension: "mlmodelc") {
+            yoloRecognizer = YoloRecognizer(boardModelURL: boardURL, pieceModelURL: pieceURL)
+            if yoloRecognizer != nil {
+                appendLog("YOLO 模型已加载（智囊同款 CoreML）")
+            } else {
+                appendLog("YOLO 模型加载失败")
+            }
+        } else {
+            appendLog("YOLO 模型未找到")
+        }
+    }
+
+    /// 统一识别入口：按 useYolo 选择引擎，不可用时自动回落另一引擎
+    private func recognizeCurrent(_ cgImage: CGImage) -> BoardRecognizer.Result? {
+        if useYolo, let y = yoloRecognizer { return y.recognize(image: cgImage) }
+        if let r = recognizer { return r.recognize(image: cgImage) }
+        if let y = yoloRecognizer { return y.recognize(image: cgImage) }
+        return nil
     }
 
     func requestBroadcast() {
@@ -114,7 +138,7 @@ final class ViewModel: ObservableObject {
 
     @MainActor
     private func captureAndRecognize() async {
-        guard let rec = recognizer else { appendLog("识别器未初始化"); return }
+        guard recognizer != nil || yoloRecognizer != nil else { appendLog("识别器未初始化"); return }
 
         let frame = capture.currentFrame()
         guard let image = frame, let cgImage = image.cgImage else {
@@ -122,7 +146,7 @@ final class ViewModel: ObservableObject {
             return
         }
 
-        let result = rec.recognize(image: cgImage)
+        let result = recognizeCurrent(cgImage)
         previewImage = image
 
         if let result = result {
@@ -139,10 +163,9 @@ final class ViewModel: ObservableObject {
     @MainActor
     func analyze() {
         Task {
-            guard let rec = recognizer,
-                  let frame = capture.currentFrame(),
+            guard let frame = capture.currentFrame(),
                   let cgImage = frame.cgImage,
-                  let result = rec.recognize(image: cgImage),
+                  let result = recognizeCurrent(cgImage),
                   result.isValid else {
                 await captureAndRecognize()
                 appendLog("棋盘无效，无法分析")
@@ -239,9 +262,9 @@ final class ViewModel: ObservableObject {
     func importImage(_ uiImage: UIImage) {
         Task { @MainActor in
             guard let cgImage = uiImage.cgImage else { return }
-            guard let rec = recognizer else { appendLog("识别器未初始化"); return }
+            guard recognizer != nil || yoloRecognizer != nil else { appendLog("识别器未初始化"); return }
             previewImage = uiImage
-            let result = rec.recognize(image: cgImage)
+            let result = recognizeCurrent(cgImage)
             if let result = result, result.isValid {
                 status = "导入识别成功"
                 confidence = result.confidence

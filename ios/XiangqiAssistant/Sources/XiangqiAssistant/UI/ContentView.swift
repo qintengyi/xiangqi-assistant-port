@@ -70,9 +70,16 @@ struct ContentView: View {
                 // 右侧：控制面板
                 ScrollView {
                     VStack(spacing: 12) {
-                    // 屏幕识别
-                    card("屏幕识别") {
-                        if vm.broadcastLive {
+                        card("屏幕识别") {
+                            Toggle(isOn: $vm.useYolo) {
+                                VStack(alignment: .leading) {
+                                    Text(vm.useYolo ? "YOLO（智囊同款）" : "ONNX（富根同款）")
+                                    Text("切换识别引擎：YOLO = 智囊两阶段 · ONNX = 富根同款")
+                                        .font(.caption2).foregroundColor(.secondary)
+                                }
+                            }
+                            .tint(.blue)
+                            if vm.broadcastLive {
                             Button("停止系统录屏", role: .destructive) { vm.stopBroadcast() }
                                 .buttonStyle(.bordered)
                         } else {
