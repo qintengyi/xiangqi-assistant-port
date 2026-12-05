@@ -28,6 +28,13 @@
         <string>$(PRODUCT_MODULE_NAME).SampleHandler</string>
         <key>RPBroadcastProcessMode</key>
         <string>RPBroadcastProcessModeSampleBuffer</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <key>RKPluginSupportsVideo</key>
+            <true/>
+            <key>NSScreenRecordingUsageDescription</key>
+            <string>需要屏幕录制权限以识别棋局</string>
+        </dict>
     </dict>
 </dict>
 </plist>

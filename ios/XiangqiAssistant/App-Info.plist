@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- 画中画悬浮窗：后台保持 PiP 会话所需的两项声明 -->
+    <!-- 画中画悬浮窗：保持 PiP 后台会话所需的声明（"Audio, AirPlay, and Picture in Picture"
+         能力写入 UIBackgroundModes 的合法值就是 audio，参考成熟商用 App 同款做法） -->
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>
-        <string>picture-in-picture</string>
     </array>
 </dict>
 </plist>
